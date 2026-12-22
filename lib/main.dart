@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core/node.dart';
 import 'notify.dart';
+import 'profile.dart';
 import 'shake.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -137,12 +138,8 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> rename() async {
-    final v = await ask('Tu nombre en la red', node.name, 'Nombre');
-    if (v == null || v.isEmpty) return;
-    node.name = v;
-    await node.save();
-    node.announce();
-    setState(() {});
+    await editProfile(context, node);
+    if (mounted) setState(() {});
   }
 
   Future<void> connect() async {
@@ -180,6 +177,14 @@ class _HomeState extends State<Home> {
     ),
     child: Row(
       children: [
+        GestureDetector(
+          onTap: rename,
+          child: Avatar(
+            Peer(id: '', name: node.name, color: node.color, icon: node.icon),
+            size: 40,
+          ),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,7 +205,7 @@ class _HomeState extends State<Home> {
           ),
         ),
         IconButton(
-          tooltip: 'Cambiar mi nombre',
+          tooltip: 'Editar mi perfil',
           onPressed: rename,
           icon: const Icon(Icons.edit_outlined, size: 20),
         ),

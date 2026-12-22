@@ -70,6 +70,38 @@ class Live extends StatelessWidget {
 }
 
 /// Inicial del equipo, con un punto verde cuando está conectado.
+/// Opciones de perfil. El orden no debe cambiar: viaja como número.
+const avatarColors = [
+  [accent, mustard],
+  [Color(0xFF6D28D9), Color(0xFF9D5CF6)], // morado
+  [Color(0xFFB08AE8), Color(0xFFDCC6FA)], // lila
+  [Color(0xFF1D4ED8), Color(0xFF4F86F7)], // azul
+  [Color(0xFF38BDF8), Color(0xFFA5E4FF)], // celeste
+  [Color(0xFF15803D), Color(0xFF34A862)], // verde oscuro
+  [Color(0xFF4ADE80), Color(0xFFBBF7A0)], // verde claro
+  [Color(0xFF26262B), Color(0xFF6B6B75)], // negro y gris
+];
+
+/// Sobre los colores oscuros el dibujo va en blanco.
+Color avatarInk(List<Color> colors) =>
+    colors.first.computeLuminance() < .2 ? Colors.white : Colors.black;
+
+/// El primero es la inicial del nombre.
+const avatarIcons = <IconData?>[
+  null,
+  Icons.face,
+  Icons.pets,
+  Icons.rocket_launch,
+  Icons.star,
+  Icons.bolt,
+  Icons.favorite,
+  Icons.sports_soccer,
+  Icons.music_note,
+  Icons.coffee,
+  Icons.computer,
+  Icons.psychology,
+];
+
 class Avatar extends StatelessWidget {
   const Avatar(this.peer, {super.key, this.size = 46});
   final Peer peer;
@@ -78,28 +110,35 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = peer.name.trim();
+    final colors = avatarColors[peer.color % avatarColors.length];
     return Stack(
       children: [
         Container(
           width: size,
           height: size,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
-              colors: [accent, mustard],
+              colors: colors,
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
           ),
-          child: Text(
-            name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-            style: TextStyle(
-              color: Colors.black,
-              fontSize: size * .4,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          child: avatarIcons.elementAtOrNull(peer.icon) != null
+              ? Icon(
+                  avatarIcons[peer.icon],
+                  color: avatarInk(colors),
+                  size: size * .55,
+                )
+              : Text(
+                  name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                  style: TextStyle(
+                    color: avatarInk(colors),
+                    fontSize: size * .4,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
         ),
         if (peer.online)
           Positioned(

@@ -21,6 +21,10 @@ const _maxBody = _chunk + 16 * 1024;
 class Node {
   Node._(this.dataDir, this.downloadDir, this.identity, this.name);
 
+  /// Mi color y mi dibujo, como los verán los demás.
+  int color = 0;
+  int icon = 0;
+
   final Directory dataDir;
   Directory downloadDir;
 
@@ -95,6 +99,8 @@ class Node {
       saved['name'] ?? defaultName,
     );
     node
+      ..color = saved['color'] ?? 0
+      ..icon = saved['icon'] ?? 0
       ..autoReceive = saved['autoReceive'] ?? true
       ..keepHistory = saved['keepHistory'] ?? true
       ..claudeEnabled = saved['claudeEnabled'] ?? false
@@ -133,6 +139,8 @@ class Node {
     final data = jsonEncode({
       'seed': base64.encode(await identity.seed()),
       'name': name,
+      'color': color,
+      'icon': icon,
       'peers': peers.values.map((p) => p.toJson()).toList(),
       'messages': keepHistory ? messages.map((m) => m.toJson()).toList() : [],
       'autoReceive': autoReceive,
@@ -301,7 +309,7 @@ class Node {
       final res = await req.close().timeout(const Duration(seconds: 2));
       final j = jsonDecode(await utf8.decodeStream(res));
       if (_closed || j['app'] != 'red_chat' || j['id'] == id) return;
-      _seen(j['id'], j['name'], host, j['port']);
+      _seen(j['id'], j, host, j['port']);
     } catch (_) {
       // Lo normal: en esa dirección no hay nadie.
     }
@@ -312,6 +320,8 @@ class Node {
     'id': id,
     'name': name,
     'port': port,
+    'color': color,
+    'icon': icon,
   };
 
   void announce() {
@@ -330,7 +340,7 @@ class Node {
       final j = jsonDecode(utf8.decode(dg.data)) as Map<String, dynamic>;
       if (j['app'] != 'red_chat' || j['id'] == id) return;
       final isNew = peers[j['id']]?.online != true;
-      _seen(j['id'], j['name'], dg.address.address, j['port']);
+      _seen(j['id'], j, dg.address.address, j['port']);
       // Responder directo ayuda a quien no puede recibir difusiones.
       if (isNew) {
         _udp?.send(utf8.encode(jsonEncode(_card)), dg.address, discoveryPort);
@@ -340,7 +350,10 @@ class Node {
     }
   }
 
-  Peer _seen(String peerId, String peerName, String host, int peerPort) {
+  Peer _seen(String peerId, Map card, String host, int peerPort) {
+    final peerName = card['name'] as String;
+    // Llega de la red: solo se aceptan números pequeños.
+    int pick(Object? v) => v is int && v >= 0 && v < 64 ? v : 0;
     final wasOnline = peers[peerId]?.online ?? false;
     final p = peers.putIfAbsent(
       peerId,
@@ -348,6 +361,8 @@ class Node {
     );
     p
       ..name = _clip(peerName)
+      ..color = pick(card['color'])
+      ..icon = pick(card['icon'])
       ..host = host
       ..port = peerPort
       ..lastSeen = DateTime.now();
@@ -367,7 +382,7 @@ class Node {
     if (j['app'] != 'red_chat' || j['id'] == id) {
       throw const FormatException('No es otro equipo de Local Chat');
     }
-    return _seen(j['id'], j['name'], host, j['port']);
+    return _seen(j['id'], j, host, j['port']);
   }
 
   // ---------------------------------------------------------- recibir
@@ -400,12 +415,7 @@ class Node {
     final j = jsonDecode(utf8.decode(body.takeBytes()));
     if (j['app'] != 'red_chat' || j['id'] == id) return 400;
     if (base64Url.decode(j['id']).length != 32) return 400;
-    _seen(
-      j['id'],
-      j['name'],
-      req.connectionInfo!.remoteAddress.address,
-      j['port'],
-    );
+    _seen(j['id'], j, req.connectionInfo!.remoteAddress.address, j['port']);
     return 200;
   }
 
@@ -420,7 +430,7 @@ class Node {
     final (header, payload) = await identity.open(from, body.takeBytes());
     final peer = _seen(
       from,
-      header['name'],
+      header,
       req.connectionInfo!.remoteAddress.address,
       header['port'],
     );
@@ -756,6 +766,8 @@ class Node {
         ...header,
         'name': name,
         'port': port,
+        'color': color,
+        'icon': icon,
       }, payload);
       final req = await _client.post(peer.host!, peer.port, '/m');
       req.headers.set('x-from', id);

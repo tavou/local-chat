@@ -291,4 +291,13 @@ void main() {
     talked('nuevo', 2);
     expect(a.visiblePeers.map((p) => p.id), [b.id, 'nuevo']);
   });
+
+  test('el color y el icono llegan al otro equipo', () async {
+    a
+      ..color = 3
+      ..icon = 5;
+    await a.sendText(b.id, 'hola');
+    await until(() => b.peers[a.id]?.icon == 5);
+    expect(b.peers[a.id]!.color, 3);
+  });
 }

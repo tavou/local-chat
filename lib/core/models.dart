@@ -9,10 +9,16 @@ class Peer {
     this.trusted = false,
     this.favorite = false,
     this.blocked = false,
+    this.color = 0,
+    this.icon = 0,
   });
 
   final String id;
   String name;
+
+  /// Color y dibujo que eligió esa persona; 0 es el de siempre.
+  int color;
+  int icon;
   String? host;
   int port;
   bool trusted;
@@ -33,6 +39,8 @@ class Peer {
     'trusted': trusted,
     'favorite': favorite,
     'blocked': blocked,
+    'color': color,
+    'icon': icon,
   };
 
   factory Peer.fromJson(Map<String, dynamic> j) => Peer(
@@ -43,6 +51,8 @@ class Peer {
     trusted: j['trusted'],
     favorite: j['favorite'] ?? false,
     blocked: j['blocked'] ?? false,
+    color: j['color'] ?? 0,
+    icon: j['icon'] ?? 0,
   );
 }
 
