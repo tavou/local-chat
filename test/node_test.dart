@@ -42,7 +42,8 @@ void main() {
     expect(b.messages, isEmpty);
     expect(b.pending.single.name, 'Ana');
     b.trust(a.id);
-    expect(await a.sendText(b.id, 'hola'), 200);
+    // El primer mensaje llega solo al aceptar, sin escribirlo otra vez.
+    await until(() => b.messages.length == 1 && !a.messages.single.failed);
     expect(b.messages.single.text, 'hola');
     expect(await b.sendText(a.id, 'qué tal'), 200);
     expect(a.messages.last.text, 'qué tal');

@@ -310,6 +310,7 @@ class Node {
   }
 
   Peer _seen(String peerId, String peerName, String host, int peerPort) {
+    final wasOnline = peers[peerId]?.online ?? false;
     final p = peers.putIfAbsent(
       peerId,
       () => Peer(id: peerId, name: _clip(peerName)),
@@ -320,6 +321,8 @@ class Node {
       ..port = peerPort
       ..lastSeen = DateTime.now();
     _changed(persist: p.trusted);
+    // Al volver a la red se entrega lo que quedó esperando.
+    if (!wasOnline && p.trusted) unawaited(flush(peerId));
     return p;
   }
 
@@ -399,6 +402,8 @@ class Node {
       return 403;
     }
     switch (header['type']) {
+      case 'accepted':
+        unawaited(flush(from));
       case 'msg':
         _add(
           Message(
@@ -447,9 +452,56 @@ class Node {
   List<Peer> get pending => [for (final i in _pending) peers[i]!];
 
   void trust(String peerId) {
-    peers[peerId]!.trusted = true;
+    final p = peers[peerId]!..trusted = true;
     _pending.remove(peerId);
     _changed();
+    // Avisa para que el otro entregue lo que no pudo.
+    if (p.host != null) unawaited(_post(p, {'type': 'accepted'}));
+  }
+
+  final Map<String, Future<void>> _flushing = {};
+
+  /// Reintenta, en orden, lo enviado hoy que aún no llegó.
+  Future<void> flush(
+    String peerId,
+  ) => _flushing[peerId] ??= _flush(peerId).whenComplete(() {
+    // Sin devolver nada: devolver el futuro lo dejaría esperándose a sí mismo.
+    _flushing.remove(peerId);
+  });
+
+  Future<void> _flush(String peerId) async {
+    final since = DateTime.now().subtract(const Duration(days: 1));
+    final waiting = [
+      for (final m in messages)
+        if (m.mine && m.failed && m.peerId == peerId && m.time.isAfter(since))
+          m,
+    ];
+    for (final m in waiting) {
+      if (_closed || await _deliver(peers[peerId]!, m) != 200) break;
+    }
+  }
+
+  /// Envía el texto, o la oferta si es un archivo.
+  Future<int> _deliver(Peer peer, Message m) async {
+    if (m.isFile) {
+      if (!await File(m.path!).exists()) return 0;
+      m
+        ..state = FileState.offered
+        ..transferred = 0;
+    }
+    m.failed = false;
+    final code = await _post(
+      peer,
+      m.isFile
+          ? {'type': 'offer', 'id': m.id, 'file': m.text, 'size': m.size}
+          : {'type': 'msg', 'id': m.id, 'text': m.text},
+    );
+    if (code != 200) {
+      m.failed = true;
+      if (m.isFile) m.state = FileState.failed;
+    }
+    _changed();
+    return code;
   }
 
   /// Marcar favorito implica confiar en el equipo.
@@ -598,11 +650,9 @@ class Node {
       text: text,
       time: DateTime.now(),
     );
+    await flush(peerId);
     _add(m);
-    final code = await _post(peer, {'type': 'msg', 'id': m.id, 'text': text});
-    m.failed = code != 200;
-    _changed();
-    return code;
+    return _deliver(peer, m);
   }
 
   Future<int> sendFile(String peerId, String path) async {
@@ -617,20 +667,9 @@ class Node {
       state: FileState.offered,
       time: DateTime.now(),
     );
+    await flush(peerId);
     _add(m);
-    final code = await _post(peer, {
-      'type': 'offer',
-      'id': m.id,
-      'file': m.text,
-      'size': m.size,
-    });
-    if (code != 200) {
-      m
-        ..state = FileState.failed
-        ..failed = true;
-      _changed();
-    }
-    return code;
+    return _deliver(peer, m);
   }
 
   Future<void> answerFile(Message m, bool accept) async {

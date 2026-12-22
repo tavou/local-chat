@@ -350,7 +350,7 @@ class _ChatState extends State<Chat> {
       SnackBar(
         content: Text(
           code == 403
-              ? '${peer.name} debe aceptarte. Vuelve a enviar cuando lo haga.'
+              ? '${peer.name} debe aceptarte. Se enviará solo cuando lo haga.'
               : 'No se pudo entregar a ${peer.name}.',
         ),
       ),
@@ -411,7 +411,7 @@ class _ChatState extends State<Chat> {
             const SizedBox(height: 2),
             Text(
               '${TimeOfDay.fromDateTime(m.time).format(context)}'
-              '${m.failed ? ' · no entregado' : ''}',
+              '${m.failed ? ' · pendiente' : ''}',
               style: const TextStyle(fontSize: 11, color: Colors.white70),
             ),
           ],
