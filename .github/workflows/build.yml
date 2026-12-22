@@ -12,7 +12,7 @@ jobs:
           - { name: android, os: ubuntu-latest, cmd: apk, out: build/app/outputs/flutter-apk/app-release.apk }
           - { name: windows, os: windows-latest, cmd: windows, out: build/windows/x64/runner/Release }
           - { name: macos, os: macos-latest, cmd: macos, out: build/red_chat-macos.zip }
-          - { name: linux, os: ubuntu-latest, cmd: linux, out: build/linux/x64/release/bundle }
+          - { name: linux, os: ubuntu-22.04, cmd: linux, out: build/linux/x64/release/bundle }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +25,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
       - run: flutter test
       - run: flutter build ${{ matrix.cmd }} --release
+      - name: Comprobar que sirve en procesadores antiguos
+        if: matrix.name == 'linux'
+        run: |
+          cd build/linux/x64/release/bundle
+          if readelf -n red_chat lib/*.so | grep -E 'ISA needed:.*v[234]'; then
+            echo "El binario exige un procesador moderno"; exit 1
+          fi
       - if: matrix.name == 'macos'
         run: ditto -c -k --keepParent build/macos/Build/Products/Release/*.app build/red_chat-macos.zip
       - uses: actions/upload-artifact@v4
