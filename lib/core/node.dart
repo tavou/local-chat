@@ -1,0 +1,523 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'envelope.dart';
+import 'models.dart';
+
+export 'models.dart';
+
+const discoveryPort = 53535;
+const _group = '224.0.0.167';
+const _chunk = 512 * 1024;
+const _maxBody = _chunk + 16 * 1024;
+
+/// Un equipo de la red: se anuncia, recibe y envía. No depende de Flutter.
+class Node {
+  Node._(this.dataDir, this.downloadDir, this.identity, this.name);
+
+  final Directory dataDir;
+  final Directory downloadDir;
+  final Identity identity;
+  String name;
+
+  final Map<String, Peer> peers = {};
+  final List<Message> messages = [];
+  final _changes = StreamController<void>.broadcast();
+  Stream<void> get changes => _changes.stream;
+
+  HttpServer? _server;
+  RawDatagramSocket? _udp;
+  Timer? _timer;
+  Timer? _saveTimer;
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+  final Map<String, _Incoming> _incoming = {};
+
+  String get id => identity.id;
+  int get port => _server!.port;
+
+  File get _stateFile => File('${dataDir.path}/state.json');
+
+  static Future<Node> start({
+    required Directory dataDir,
+    required Directory downloadDir,
+    required String defaultName,
+    bool discovery = true,
+    int port = discoveryPort,
+  }) async {
+    await dataDir.create(recursive: true);
+    await downloadDir.create(recursive: true);
+    final file = File('${dataDir.path}/state.json');
+    Map<String, dynamic> saved = {};
+    if (await file.exists()) {
+      saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    }
+    final identity = await Identity.create(
+      saved['seed'] == null ? null : base64.decode(saved['seed']),
+    );
+    final node = Node._(
+      dataDir,
+      downloadDir,
+      identity,
+      saved['name'] ?? defaultName,
+    );
+    for (final p in saved['peers'] ?? []) {
+      final peer = Peer.fromJson(p);
+      node.peers[peer.id] = peer;
+    }
+    for (final m in saved['messages'] ?? []) {
+      node.messages.add(Message.fromJson(m));
+    }
+    await node._listen(port);
+    if (discovery) await node._discover();
+    await node.save();
+    return node;
+  }
+
+  Future<void> _saving = Future.value();
+
+  /// Los guardados van en fila: dos a la vez se pisarían el archivo temporal.
+  Future<void> save() {
+    _saveTimer?.cancel();
+    return _saving = _saving.then((_) => _write(), onError: (_) => _write());
+  }
+
+  Future<void> _write() async {
+    final data = jsonEncode({
+      'seed': base64.encode(await identity.seed()),
+      'name': name,
+      'peers': peers.values.map((p) => p.toJson()).toList(),
+      'messages': messages.map((m) => m.toJson()).toList(),
+    });
+    final tmp = File('${_stateFile.path}.tmp');
+    await tmp.writeAsString(data, flush: true);
+    await tmp.rename(_stateFile.path);
+  }
+
+  void _changed({bool persist = true}) {
+    if (_changes.isClosed) return;
+    _changes.add(null);
+    if (persist) {
+      _saveTimer?.cancel();
+      _saveTimer = Timer(const Duration(milliseconds: 300), save);
+    }
+  }
+
+  Future<void> close() async {
+    _timer?.cancel();
+    _udp?.close();
+    _client.close(force: true);
+    await _server?.close(force: true);
+    for (final i in _incoming.values) {
+      await i.abort();
+    }
+    await save();
+    await _changes.close();
+  }
+
+  // ---------------------------------------------------------------- red
+
+  Future<void> _listen(int wanted) async {
+    try {
+      _server = await HttpServer.bind(InternetAddress.anyIPv4, wanted);
+    } on SocketException {
+      _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
+    }
+    _server!.listen(_handle);
+  }
+
+  Future<void> _discover() async {
+    try {
+      final udp = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        discoveryPort,
+        reuseAddress: true,
+        reusePort: !Platform.isWindows && !Platform.isAndroid,
+      );
+      udp.broadcastEnabled = true;
+      try {
+        udp.joinMulticast(InternetAddress(_group));
+      } catch (_) {
+        // Sin multidifusión queda la difusión general.
+      }
+      udp.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final dg = udp.receive();
+        if (dg != null) _onBeacon(dg);
+      });
+      _udp = udp;
+    } on SocketException {
+      // Sin descubrimiento se puede conectar escribiendo la IP.
+    }
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      announce();
+      _changed(persist: false);
+    });
+    announce();
+  }
+
+  Map<String, dynamic> get _card => {
+    'app': 'red_chat',
+    'id': id,
+    'name': name,
+    'port': port,
+  };
+
+  void announce() {
+    final data = utf8.encode(jsonEncode(_card));
+    for (final target in [_group, '255.255.255.255']) {
+      try {
+        _udp?.send(data, InternetAddress(target), discoveryPort);
+      } catch (_) {
+        // iOS puede bloquearlo si no tiene el permiso de multidifusión.
+      }
+    }
+  }
+
+  void _onBeacon(Datagram dg) {
+    try {
+      final j = jsonDecode(utf8.decode(dg.data)) as Map<String, dynamic>;
+      if (j['app'] != 'red_chat' || j['id'] == id) return;
+      final isNew = peers[j['id']]?.online != true;
+      _seen(j['id'], j['name'], dg.address.address, j['port']);
+      // Responder directo ayuda a quien no puede recibir difusiones.
+      if (isNew) {
+        _udp?.send(utf8.encode(jsonEncode(_card)), dg.address, discoveryPort);
+      }
+    } catch (_) {
+      // Paquetes ajenos o mal formados se ignoran.
+    }
+  }
+
+  Peer _seen(String peerId, String peerName, String host, int peerPort) {
+    final p = peers.putIfAbsent(
+      peerId,
+      () => Peer(id: peerId, name: _clip(peerName)),
+    );
+    p
+      ..name = _clip(peerName)
+      ..host = host
+      ..port = peerPort
+      ..lastSeen = DateTime.now();
+    _changed(persist: p.trusted);
+    return p;
+  }
+
+  static String _clip(String s) => s.length > 40 ? s.substring(0, 40) : s;
+
+  /// Conexión manual, para redes que no dejan pasar los anuncios.
+  Future<Peer> addByAddress(String host, [int peerPort = discoveryPort]) async {
+    final req = await _client.get(host, peerPort, '/who');
+    final res = await req.close();
+    final j = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
+    if (j['app'] != 'red_chat' || j['id'] == id) {
+      throw const FormatException('No es otro equipo de Red Chat');
+    }
+    return _seen(j['id'], j['name'], host, j['port']);
+  }
+
+  // ---------------------------------------------------------- recibir
+
+  Future<void> _handle(HttpRequest req) async {
+    final res = req.response;
+    try {
+      if (req.method == 'GET' && req.uri.path == '/who') {
+        res.write(jsonEncode(_card));
+      } else if (req.method == 'POST' && req.uri.path == '/m') {
+        res.statusCode = await _receive(req);
+      } else {
+        res.statusCode = 404;
+      }
+    } catch (_) {
+      res.statusCode = 400;
+    }
+    await res.close();
+  }
+
+  Future<int> _receive(HttpRequest req) async {
+    final from = req.headers.value('x-from');
+    if (from == null || base64Url.decode(from).length != 32) return 400;
+    final body = BytesBuilder(copy: false);
+    await for (final part in req) {
+      body.add(part);
+      if (body.length > _maxBody) return 413;
+    }
+    final (header, payload) = await identity.open(from, body.takeBytes());
+    final peer = _seen(
+      from,
+      header['name'],
+      req.connectionInfo!.remoteAddress.address,
+      header['port'],
+    );
+    if (!peer.trusted) {
+      if (!_pending.contains(from)) {
+        _pending.add(from);
+        _changed(persist: false);
+      }
+      return 403;
+    }
+    switch (header['type']) {
+      case 'msg':
+        _add(
+          Message(
+            id: header['id'],
+            peerId: from,
+            mine: false,
+            text: header['text'],
+            time: DateTime.now(),
+          ),
+        );
+      case 'offer':
+        final size = header['size'] as int;
+        if (size < 0) return 400;
+        _add(
+          Message(
+            id: header['id'],
+            peerId: from,
+            mine: false,
+            text: safeName(header['file']),
+            size: size,
+            state: FileState.offered,
+            time: DateTime.now(),
+          ),
+        );
+      case 'answer':
+        final m = _find(from, header['id'], mine: true);
+        if (m == null || m.state != FileState.offered) return 409;
+        if (header['accept'] == true) {
+          unawaited(_upload(peer, m));
+        } else {
+          m.state = FileState.rejected;
+          _changed();
+        }
+      case 'chunk':
+        return _onChunk(from, header, payload);
+      default:
+        return 400;
+    }
+    return 200;
+  }
+
+  final Set<String> _pending = {};
+
+  /// Equipos que intentaron escribir y esperan tu aprobación.
+  List<Peer> get pending => [for (final i in _pending) peers[i]!];
+
+  void trust(String peerId) {
+    peers[peerId]!.trusted = true;
+    _pending.remove(peerId);
+    _changed();
+  }
+
+  void ignore(String peerId) {
+    _pending.remove(peerId);
+    _changed(persist: false);
+  }
+
+  void _add(Message m) {
+    if (messages.any((x) => x.id == m.id && x.peerId == m.peerId)) return;
+    messages.add(m);
+    _changed();
+  }
+
+  Message? _find(String peerId, String msgId, {required bool mine}) {
+    for (final m in messages) {
+      if (m.id == msgId && m.peerId == peerId && m.mine == mine) return m;
+    }
+    return null;
+  }
+
+  /// Nombre de archivo sin rutas ni caracteres que rompan algún sistema.
+  static String safeName(String raw) {
+    var n = raw.split(RegExp(r'[/\\]')).last;
+    n = n.replaceAll(RegExp(r'[<>:"|?*\x00-\x1f]'), '_').trim();
+    n = n.replaceAll(RegExp(r'^\.+|[. ]+$'), '');
+    if (n.length > 150) n = n.substring(n.length - 150);
+    return n.isEmpty ? 'archivo' : n;
+  }
+
+  File _freeFile(String fileName) {
+    final dot = fileName.lastIndexOf('.');
+    final base = dot > 0 ? fileName.substring(0, dot) : fileName;
+    final ext = dot > 0 ? fileName.substring(dot) : '';
+    var f = File('${downloadDir.path}/$fileName');
+    for (var i = 1; f.existsSync(); i++) {
+      f = File('${downloadDir.path}/$base ($i)$ext');
+    }
+    return f;
+  }
+
+  Future<int> _onChunk(
+    String from,
+    Map<String, dynamic> header,
+    Uint8List data,
+  ) async {
+    final m = _find(from, header['id'], mine: false);
+    final inc = _incoming['$from/${header['id']}'];
+    if (m == null || inc == null) return 409;
+    if (header['offset'] != m.transferred ||
+        m.transferred + data.length > m.size!) {
+      return 409;
+    }
+    inc.sink.add(data);
+    await inc.sink.flush();
+    m.transferred += data.length;
+    if (m.transferred == m.size) {
+      _incoming.remove('$from/${header['id']}');
+      await inc.sink.close();
+      final dest = _freeFile(m.text);
+      await inc.part.rename(dest.path);
+      m
+        ..path = dest.path
+        ..state = FileState.done;
+      _changed();
+    } else {
+      _changed(persist: false);
+    }
+    return 200;
+  }
+
+  // ----------------------------------------------------------- enviar
+
+  Future<int> _post(
+    Peer peer,
+    Map<String, dynamic> header, [
+    List<int> payload = const [],
+  ]) async {
+    try {
+      final body = await identity.seal(peer.id, {
+        ...header,
+        'name': name,
+        'port': port,
+      }, payload);
+      final req = await _client.post(peer.host!, peer.port, '/m');
+      req.headers.set('x-from', id);
+      req.contentLength = body.length;
+      req.add(body);
+      final res = await req.close().timeout(const Duration(seconds: 30));
+      await res.drain<void>();
+      return res.statusCode;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  String _newId() {
+    final r = Random.secure();
+    return base64Url.encode(List.generate(12, (_) => r.nextInt(256)));
+  }
+
+  /// Devuelve el código HTTP: 200 entregado, 403 falta que te acepten.
+  Future<int> sendText(String peerId, String text) async {
+    final peer = peers[peerId]!..trusted = true;
+    final m = Message(
+      id: _newId(),
+      peerId: peerId,
+      mine: true,
+      text: text,
+      time: DateTime.now(),
+    );
+    _add(m);
+    final code = await _post(peer, {'type': 'msg', 'id': m.id, 'text': text});
+    m.failed = code != 200;
+    _changed();
+    return code;
+  }
+
+  Future<int> sendFile(String peerId, String path) async {
+    final peer = peers[peerId]!..trusted = true;
+    final m = Message(
+      id: _newId(),
+      peerId: peerId,
+      mine: true,
+      text: safeName(path),
+      size: await File(path).length(),
+      path: path,
+      state: FileState.offered,
+      time: DateTime.now(),
+    );
+    _add(m);
+    final code = await _post(peer, {
+      'type': 'offer',
+      'id': m.id,
+      'file': m.text,
+      'size': m.size,
+    });
+    if (code != 200) {
+      m
+        ..state = FileState.failed
+        ..failed = true;
+      _changed();
+    }
+    return code;
+  }
+
+  Future<void> answerFile(Message m, bool accept) async {
+    if (m.mine || m.state != FileState.offered) return;
+    final peer = peers[m.peerId]!;
+    final key = '${m.peerId}/${m.id}';
+    if (accept) {
+      m.state = FileState.transferring;
+      // El identificador viene del otro equipo: no se usa como nombre.
+      final part = File('${downloadDir.path}/.${_newId()}.part');
+      _incoming[key] = _Incoming(part, part.openWrite());
+    } else {
+      m.state = FileState.rejected;
+    }
+    _changed();
+    final code = await _post(peer, {
+      'type': 'answer',
+      'id': m.id,
+      'accept': accept,
+    });
+    if (accept && code != 200) {
+      await _incoming.remove(key)?.abort();
+      m.state = FileState.failed;
+      _changed();
+    } else if (accept && m.size == 0) {
+      await _onChunk(m.peerId, {'id': m.id, 'offset': 0}, Uint8List(0));
+    }
+  }
+
+  Future<void> _upload(Peer peer, Message m) async {
+    m.state = FileState.transferring;
+    _changed();
+    RandomAccessFile? file;
+    try {
+      file = await File(m.path!).open();
+      while (m.transferred < m.size!) {
+        final data = await file.read(min(_chunk, m.size! - m.transferred));
+        if (data.isEmpty) break;
+        final code = await _post(peer, {
+          'type': 'chunk',
+          'id': m.id,
+          'offset': m.transferred,
+        }, data);
+        if (code != 200) break;
+        m.transferred += data.length;
+        _changed(persist: false);
+      }
+    } catch (_) {
+      // Se marca como fallido abajo.
+    } finally {
+      await file?.close();
+    }
+    m.state = m.transferred == m.size ? FileState.done : FileState.failed;
+    _changed();
+  }
+}
+
+class _Incoming {
+  _Incoming(this.part, this.sink);
+  final File part;
+  final IOSink sink;
+
+  Future<void> abort() async {
+    try {
+      await sink.close();
+      await part.delete();
+    } catch (_) {}
+  }
+}

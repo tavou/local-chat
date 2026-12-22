@@ -1,0 +1,97 @@
+enum FileState { offered, transferring, done, rejected, failed }
+
+class Peer {
+  Peer({
+    required this.id,
+    required this.name,
+    this.host,
+    this.port = 0,
+    this.trusted = false,
+  });
+
+  final String id;
+  String name;
+  String? host;
+  int port;
+  bool trusted;
+  DateTime? lastSeen;
+
+  bool get online =>
+      lastSeen != null && DateTime.now().difference(lastSeen!).inSeconds < 10;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'host': host,
+    'port': port,
+    'trusted': trusted,
+  };
+
+  factory Peer.fromJson(Map<String, dynamic> j) => Peer(
+    id: j['id'],
+    name: j['name'],
+    host: j['host'],
+    port: j['port'],
+    trusted: j['trusted'],
+  );
+}
+
+class Message {
+  Message({
+    required this.id,
+    required this.peerId,
+    required this.mine,
+    required this.text,
+    required this.time,
+    this.size,
+    this.path,
+    this.state,
+    this.failed = false,
+  });
+
+  final String id;
+  final String peerId;
+  final bool mine;
+
+  /// Texto del mensaje, o nombre del archivo si [size] no es nulo.
+  final String text;
+  final DateTime time;
+  final int? size;
+  String? path;
+  FileState? state;
+  bool failed;
+  int transferred = 0;
+
+  bool get isFile => size != null;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'peer': peerId,
+    'mine': mine,
+    'text': text,
+    'time': time.millisecondsSinceEpoch,
+    'size': size,
+    'path': path,
+    'state': state?.name,
+    'failed': failed,
+  };
+
+  factory Message.fromJson(Map<String, dynamic> j) {
+    var state = j['state'] == null ? null : FileState.values.byName(j['state']);
+    // Una transferencia que quedó a medias al cerrar la app no se reanuda.
+    if (state == FileState.offered || state == FileState.transferring) {
+      state = FileState.failed;
+    }
+    return Message(
+      id: j['id'],
+      peerId: j['peer'],
+      mine: j['mine'],
+      text: j['text'],
+      time: DateTime.fromMillisecondsSinceEpoch(j['time']),
+      size: j['size'],
+      path: j['path'],
+      state: state,
+      failed: j['failed'] ?? false,
+    );
+  }
+}
