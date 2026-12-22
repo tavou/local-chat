@@ -317,7 +317,7 @@ class Node {
     final res = await req.close();
     final j = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
     if (j['app'] != 'red_chat' || j['id'] == id) {
-      throw const FormatException('No es otro equipo de Red Chat');
+      throw const FormatException('No es otro equipo de Local Chat');
     }
     return _seen(j['id'], j['name'], host, j['port']);
   }

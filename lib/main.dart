@@ -18,7 +18,7 @@ Future<void> main() async {
   final downloads = await downloadRoot();
   final node = await Node.start(
     dataDir: support,
-    downloadDir: Directory('$downloads/RedChat'),
+    downloadDir: Directory('$downloads/LocalChat'),
     defaultName: Platform.isAndroid || Platform.isIOS
         ? 'Mi celular'
         : Platform.localHostname,
@@ -43,23 +43,159 @@ Future<String> downloadRoot() async {
   }
 }
 
+const accent = Color(0xFFFF1F8F);
+const _surface = Color(0xFF121214);
+const _raised = Color(0xFF1C1C20);
+const _muted = Color(0xFF9A9AA5);
+
+ThemeData buildTheme() {
+  final colors =
+      ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: accent,
+        onPrimary: Colors.white,
+        surface: Colors.black,
+        surfaceContainerHighest: _raised,
+        onSurfaceVariant: _muted,
+      );
+  return ThemeData(
+    colorScheme: colors,
+    fontFamily: 'Poppins',
+    scaffoldBackgroundColor: Colors.black,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.black,
+      scrolledUnderElevation: 0,
+      titleTextStyle: TextStyle(
+        fontFamily: 'Poppins',
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        color: Colors.white,
+      ),
+    ),
+    dividerTheme: const DividerThemeData(color: _raised, space: 1),
+    dialogTheme: const DialogThemeData(backgroundColor: _surface),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: _raised,
+      contentTextStyle: TextStyle(fontFamily: 'Poppins', color: Colors.white),
+      behavior: SnackBarBehavior.floating,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: _raised,
+      hintStyle: const TextStyle(color: _muted),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(26),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
+}
+
 class RedChatApp extends StatelessWidget {
   const RedChatApp(this.node, {super.key});
   final Node node;
 
   @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Local Chat',
+    debugShowCheckedModeBanner: false,
+    theme: buildTheme(),
+    home: Home(node),
+  );
+}
+
+/// Inicial del equipo, con un punto verde cuando está conectado.
+class Avatar extends StatelessWidget {
+  const Avatar(this.peer, {super.key, this.size = 46});
+  final Peer peer;
+  final double size;
+
+  @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness b) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal, brightness: b),
-    );
-    return MaterialApp(
-      title: 'Red Chat',
-      debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      home: Home(node),
+    final name = peer.name.trim();
+    return Stack(
+      children: [
+        Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [accent, Color(0xFF7A2CF0)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Text(
+            name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: size * .4,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (peer.online)
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              width: size * .28,
+              height: size * .28,
+              decoration: BoxDecoration(
+                color: const Color(0xFF34D399),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.black, width: 2),
+              ),
+            ),
+          ),
+      ],
     );
   }
+}
+
+/// Pantalla vacía con icono y explicación.
+class Empty extends StatelessWidget {
+  const Empty(this.icon, this.title, this.detail, {super.key});
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: accent.withValues(alpha: .12),
+            ),
+            child: Icon(icon, size: 40, color: accent),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            detail,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: _muted),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Redibuja cuando cambia algo en el nodo.
@@ -131,91 +267,126 @@ class _HomeState extends State<Home> {
       if (mounted) setState(() => selected = p.id);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('No encontré Red Chat en $v')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('No encontré Local Chat en $v')));
     }
   }
 
-  Widget list(bool wide) => Scaffold(
-    appBar: AppBar(
-      title: Text(node.name),
-      actions: [
+  void open(Peer p, bool wide) {
+    if (wide) {
+      setState(() => selected = p.id);
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => Chat(node, p.id)),
+      );
+    }
+  }
+
+  /// Tu nombre y tu IP, arriba de la lista.
+  Widget myCard() => Container(
+    margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+    decoration: BoxDecoration(
+      color: _surface,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                node.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              SelectableText(
+                node.addresses.isEmpty
+                    ? 'Sin red local. Conéctate a un wifi.'
+                    : 'Mi IP: ${node.addresses.join(', ')}',
+                style: const TextStyle(fontSize: 12, color: _muted),
+              ),
+            ],
+          ),
+        ),
         IconButton(
           tooltip: 'Cambiar mi nombre',
           onPressed: rename,
-          icon: const Icon(Icons.edit),
+          icon: const Icon(Icons.edit_outlined, size: 20),
         ),
+      ],
+    ),
+  );
+
+  Widget tile(Peer p, bool wide) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    child: ListTile(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      selected: wide && p.id == selected,
+      selectedTileColor: _raised,
+      selectedColor: Colors.white,
+      leading: Avatar(p),
+      title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+      subtitle: Text(
+        p.online ? p.host ?? '' : 'Sin conexión reciente',
+        style: const TextStyle(fontSize: 12, color: _muted),
+      ),
+      onTap: () => open(p, wide),
+    ),
+  );
+
+  Widget list(bool wide) => Scaffold(
+    appBar: AppBar(
+      title: const Text.rich(
+        TextSpan(
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          children: [
+            TextSpan(text: 'Local'),
+            TextSpan(
+              text: ' Chat',
+              style: TextStyle(color: accent),
+            ),
+          ],
+        ),
+      ),
+      actions: [
         IconButton(
           tooltip: 'Conectar por IP',
           onPressed: connect,
           icon: const Icon(Icons.add_link),
         ),
+        const SizedBox(width: 4),
       ],
     ),
-    body: Live(node, (context) {
-      final peers = node.peers.values.toList()
-        ..sort(
-          (a, b) => a.online == b.online
-              ? a.name.compareTo(b.name)
-              : (a.online ? -1 : 1),
-        );
-      return Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: SelectableText(
-              node.addresses.isEmpty
-                  ? 'Sin red local. Conéctate a un wifi.'
-                  : 'Mi IP: ${node.addresses.join(', ')}',
-              style: Theme.of(context).textTheme.bodySmall,
+    body: SafeArea(
+      child: Live(node, (context) {
+        final peers = node.peers.values.toList()
+          ..sort(
+            (a, b) => a.online == b.online
+                ? a.name.compareTo(b.name)
+                : (a.online ? -1 : 1),
+          );
+        return Column(
+          children: [
+            myCard(),
+            for (final p in node.pending) _Request(node, p),
+            Expanded(
+              child: peers.isEmpty
+                  ? const Empty(
+                      Icons.wifi_tethering,
+                      'Buscando equipos…',
+                      'Abre Local Chat en otro equipo de la misma red.',
+                    )
+                  : ListView(children: [for (final p in peers) tile(p, wide)]),
             ),
-          ),
-          for (final p in node.pending) _Request(node, p),
-          Expanded(
-            child: peers.isEmpty
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'Buscando equipos…\nAbre Red Chat en otro equipo de la misma red.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  )
-                : ListView(
-                    children: [
-                      for (final p in peers)
-                        ListTile(
-                          selected: wide && p.id == selected,
-                          leading: Badge(
-                            backgroundColor: p.online
-                                ? Colors.green
-                                : Colors.grey,
-                            child: const Icon(Icons.devices),
-                          ),
-                          title: Text(p.name),
-                          subtitle: Text(
-                            p.online ? p.host ?? '' : 'Sin conexión reciente',
-                          ),
-                          onTap: () {
-                            if (wide) {
-                              setState(() => selected = p.id);
-                            } else {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => Chat(node, p.id),
-                                ),
-                              );
-                            }
-                          },
-                        ),
-                    ],
-                  ),
-          ),
-        ],
-      );
-    }),
+          ],
+        );
+      }),
+    ),
   );
 
   @override
@@ -229,7 +400,11 @@ class _HomeState extends State<Home> {
           Expanded(
             child: selected == null
                 ? const Scaffold(
-                    body: Center(child: Text('Elige un equipo para conversar')),
+                    body: Empty(
+                      Icons.forum_outlined,
+                      'Elige un equipo',
+                      'Tus mensajes y archivos no salen de tu red.',
+                    ),
                   )
                 // Mensajero propio para que los avisos no salgan duplicados.
                 : ScaffoldMessenger(
@@ -250,7 +425,12 @@ class _Request extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.all(8),
+    margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    color: _surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: accent),
+    ),
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -332,29 +512,32 @@ class _ChatState extends State<Chat> {
   }
 
   Widget bubble(Message m) {
-    final colors = Theme.of(context).colorScheme;
+    const big = Radius.circular(20), small = Radius.circular(6);
     return Align(
       alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 420),
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        padding: const EdgeInsets.all(12),
+        margin: EdgeInsets.fromLTRB(m.mine ? 56 : 14, 3, m.mine ? 14 : 56, 3),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
         decoration: BoxDecoration(
-          color: m.mine
-              ? colors.primaryContainer
-              : colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(16),
+          color: m.mine ? const Color(0xFFC2136E) : _raised,
+          borderRadius: BorderRadius.only(
+            topLeft: big,
+            topRight: big,
+            bottomLeft: m.mine ? big : small,
+            bottomRight: m.mine ? small : big,
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (m.isFile) ...file(m) else SelectableText(m.text),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Text(
               '${TimeOfDay.fromDateTime(m.time).format(context)}'
               '${m.failed ? ' · no entregado' : ''}',
-              style: Theme.of(context).textTheme.labelSmall,
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
             ),
           ],
         ),
@@ -376,7 +559,7 @@ class _ChatState extends State<Chat> {
       Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.insert_drive_file),
+          const Icon(Icons.insert_drive_file_outlined),
           const SizedBox(width: 8),
           Flexible(child: Text(m.text)),
         ],
@@ -384,6 +567,8 @@ class _ChatState extends State<Chat> {
       Text('$status · $mb MB'),
       if (m.state == FileState.transferring)
         LinearProgressIndicator(
+          color: Colors.white,
+          backgroundColor: Colors.white24,
           value: m.size == 0 ? 0 : m.transferred / m.size!,
         ),
       if (!m.mine && m.state == FileState.offered)
@@ -403,34 +588,60 @@ class _ChatState extends State<Chat> {
       if (!m.mine && m.state == FileState.done)
         TextButton(
           onPressed: () => OpenFilex.open(m.path!),
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
           child: const Text('Abrir'),
         ),
     ];
   }
 
+  Widget header() => Row(
+    children: [
+      Avatar(peer, size: 40),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(peer.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            FutureBuilder(
+              future: node.identity.code(peer.id),
+              builder: (_, s) => Text(
+                '${peer.online ? 'En línea' : 'Desconectado'}'
+                ' · Código ${s.data ?? ''}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: _muted,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(peer.name),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: FutureBuilder(
-            future: node.identity.code(peer.id),
-            builder: (_, s) => Text('Código: ${s.data ?? ''}'),
-          ),
-        ),
-      ],
-    ),
+    appBar: AppBar(titleSpacing: 8, title: Live(node, (_) => header())),
     body: SafeArea(
       child: Column(
         children: [
+          const Divider(),
           Expanded(
             child: Live(node, (context) {
               final mine = node.messages
                   .where((m) => m.peerId == widget.peerId)
                   .toList();
+              if (mine.isEmpty) {
+                return Empty(
+                  Icons.waving_hand_outlined,
+                  'Di hola',
+                  'Escribe a ${peer.name} o envíale un archivo.',
+                );
+              }
               return ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 reverse: true,
                 itemCount: mine.length,
                 itemBuilder: (_, i) => bubble(mine[mine.length - 1 - i]),
@@ -438,14 +649,16 @@ class _ChatState extends State<Chat> {
             }),
           ),
           Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 IconButton(
                   tooltip: 'Enviar archivo',
                   onPressed: attach,
                   icon: const Icon(Icons.attach_file),
                 ),
+                const SizedBox(width: 4),
                 Expanded(
                   child: TextField(
                     controller: input,
@@ -455,14 +668,14 @@ class _ChatState extends State<Chat> {
                     onSubmitted: (_) => send(),
                     decoration: const InputDecoration(
                       hintText: 'Escribe un mensaje',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                 ),
-                IconButton(
+                const SizedBox(width: 8),
+                IconButton.filled(
                   tooltip: 'Enviar',
                   onPressed: send,
-                  icon: const Icon(Icons.send),
+                  icon: const Icon(Icons.send_rounded),
                 ),
               ],
             ),
