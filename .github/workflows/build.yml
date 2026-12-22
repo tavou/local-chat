@@ -32,3 +32,29 @@ jobs:
           name: red-chat-${{ matrix.name }}
           path: ${{ matrix.out }}
           if-no-files-found: error
+
+  publicar:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: a }
+      - name: Empaquetar
+        run: |
+          mkdir out
+          cp a/red-chat-android/*.apk out/RedChat-android.apk
+          cp a/red-chat-macos/*.zip out/RedChat-mac.zip
+          (cd a/red-chat-windows && zip -qr ../../out/RedChat-windows.zip .)
+          chmod +x a/red-chat-linux/red_chat
+          tar -C a/red-chat-linux -czf out/RedChat-linux.tar.gz .
+      - name: Publicar versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v1.0.${{ github.run_number }}" out/*
+          --repo "${{ github.repository }}" --target "${{ github.sha }}"
+          --title "Red Chat 1.0.${{ github.run_number }}"
+          --notes "Descarga el archivo de tu sistema. La guía de instalación está en el README."

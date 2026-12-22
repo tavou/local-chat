@@ -2,6 +2,28 @@
 
 Chat y envío de archivos entre equipos de la misma red local, sin servidor.
 
+## Descargar
+- [Android](https://github.com/tavou/local-chat/releases/latest/download/RedChat-android.apk)
+- [Windows](https://github.com/tavou/local-chat/releases/latest/download/RedChat-windows.zip)
+- [Mac](https://github.com/tavou/local-chat/releases/latest/download/RedChat-mac.zip)
+- [Linux](https://github.com/tavou/local-chat/releases/latest/download/RedChat-linux.tar.gz)
+
+## Instalar
+**Android:** abre el archivo descargado y permite "instalar apps desconocidas" cuando lo pida.
+Para actualizar, desinstala antes la versión anterior.
+
+**Windows:** clic derecho en el zip > Extraer todo, y abre `red_chat.exe` (no lo saques de la carpeta).
+Si aparece SmartScreen: "Más información" > "Ejecutar de todas formas".
+En el firewall, permite las redes privadas.
+Si falta un archivo `VCRUNTIME140.dll`, instala "Microsoft Visual C++ Redistributable" (x64).
+
+**Mac:** abre el zip y arrastra la app a Aplicaciones. Ábrela una vez; si se bloquea, ve a
+Ajustes del Sistema > Privacidad y seguridad > "Abrir igualmente". Permite el acceso a la red local.
+
+**Linux:** `mkdir redchat && tar -xzf RedChat-linux.tar.gz -C redchat && ./redchat/red_chat`
+
+**iPhone:** todavía no hay instalador.
+
 ## Uso
 1. Abre la app en dos equipos conectados a la misma red.
 2. Elige el otro equipo y escribe. La primera vez, el otro debe aceptarte.
