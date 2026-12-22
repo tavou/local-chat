@@ -1,11 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'core/node.dart';
+import 'sound.dart';
 
 /// Sacude la pantalla cuando llega un zumbido.
 class Shake extends StatefulWidget {
@@ -29,12 +28,7 @@ class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
     super.initState();
     subscription = widget.node.notices.where((n) => n.buzz).listen((_) {
       controller.forward(from: 0);
-      SystemSound.play(SystemSoundType.alert);
-      if (Platform.isAndroid) {
-        const MethodChannel('red_chat/net').invokeMethod('buzz');
-      } else {
-        HapticFeedback.vibrate();
-      }
+      playBuzz();
     });
   }
 

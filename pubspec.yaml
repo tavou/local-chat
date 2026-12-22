@@ -40,6 +40,7 @@ dependencies:
   file_picker: ^13.6.3
   open_filex: ^5.0.0
   flutter_local_notifications: ^23.2.0
+  window_manager: ^0.5.1
 
 dev_dependencies:
   flutter_test:
@@ -65,6 +66,7 @@ flutter:
   assets:
     - assets/fonts/OFL.txt
     - assets/icon.png
+    - assets/buzz.wav
   fonts:
     - family: Poppins
       fonts:

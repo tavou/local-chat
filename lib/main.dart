@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -75,6 +76,38 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   String? selected;
   Node get node => widget.node;
+  StreamSubscription<void>? changes;
+
+  @override
+  void initState() {
+    super.initState();
+    openChat.addListener(openFromNotice);
+    changes = node.changes.listen((_) {
+      if (selected != null && !node.peers.containsKey(selected)) {
+        setState(() => selected = null);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    openChat.removeListener(openFromNotice);
+    changes?.cancel();
+    super.dispose();
+  }
+
+  void openFromNotice() {
+    final id = openChat.value;
+    openChat.value = null;
+    final p = node.peers[id];
+    if (p == null || !mounted) return;
+    Navigator.popUntil(context, (route) => route.isFirst);
+    open(p, MediaQuery.sizeOf(context).width >= 700);
+    // Las solicitudes pendientes se aceptan desde la lista.
+    if (!p.trusted && MediaQuery.sizeOf(context).width < 700) {
+      Navigator.popUntil(context, (route) => route.isFirst);
+    }
+  }
 
   Future<String?> ask(String title, String initial, String hint) {
     var value = initial;
@@ -228,8 +261,7 @@ class _HomeState extends State<Home> {
     ),
     body: SafeArea(
       child: Live(node, (context) {
-        final peers = node.peers.values.toList()
-          ..removeWhere((p) => p.blocked)
+        final peers = node.visiblePeers
           ..sort((a, b) {
             if (a.favorite != b.favorite) return a.favorite ? -1 : 1;
             if (a.online != b.online) return a.online ? -1 : 1;
@@ -263,7 +295,7 @@ class _HomeState extends State<Home> {
           SizedBox(width: 300, child: list(true)),
           const VerticalDivider(width: 1),
           Expanded(
-            child: selected == null
+            child: selected == null || !node.peers.containsKey(selected)
                 ? const Scaffold(
                     body: Empty(
                       Icons.forum_outlined,
@@ -340,7 +372,8 @@ class Chat extends StatefulWidget {
 class _ChatState extends State<Chat> {
   final input = TextEditingController();
   Node get node => widget.node;
-  Peer get peer => node.peers[widget.peerId]!;
+  Peer get peer =>
+      node.peers[widget.peerId] ?? Peer(id: widget.peerId, name: '');
 
   @override
   void dispose() {
@@ -542,6 +575,13 @@ class _ChatState extends State<Chat> {
         PopupMenuItem(
           onTap: () => node.revoke(widget.peerId),
           child: const Text('Dejar de confiar'),
+        ),
+        PopupMenuItem(
+          onTap: () {
+            if (Navigator.canPop(context)) Navigator.pop(context);
+            node.remove(widget.peerId);
+          },
+          child: const Text('Eliminar equipo y chat'),
         ),
         PopupMenuItem(
           onTap: () {

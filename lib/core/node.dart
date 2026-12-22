@@ -583,6 +583,27 @@ class Node {
     _changed();
   }
 
+  /// Al reinstalar la app, un equipo aparece con identidad nueva. La entrada
+  /// vieja se oculta mientras haya otra en línea con el mismo nombre.
+  List<Peer> get visiblePeers {
+    final online = {
+      for (final p in peers.values)
+        if (p.online) p.name,
+    };
+    return [
+      for (final p in peers.values)
+        if (!p.blocked && (p.online || !online.contains(p.name))) p,
+    ];
+  }
+
+  /// Borra el equipo y su conversación. Los archivos recibidos se quedan.
+  void remove(String peerId) {
+    peers.remove(peerId);
+    _pending.remove(peerId);
+    messages.removeWhere((m) => m.peerId == peerId);
+    _changed();
+  }
+
   void clearHistory() {
     messages.removeWhere(
       (m) => m.state != FileState.transferring && m.state != FileState.offered,

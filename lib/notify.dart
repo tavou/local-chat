@@ -2,14 +2,31 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'core/node.dart';
+
+/// Chat que la persona pidió abrir al tocar un aviso.
+final openChat = ValueNotifier<String?>(null);
+
+bool get _desktop => Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+
+Future<void> _bringToFront(String? peerId) async {
+  if (_desktop) {
+    if (await windowManager.isMinimized()) await windowManager.restore();
+    await windowManager.show();
+    await windowManager.focus();
+  }
+  openChat.value = peerId;
+}
 
 /// Avisa de lo que llega cuando la app no está a la vista.
 Future<void> startNotifications(Node node) async {
   final plugin = FlutterLocalNotificationsPlugin();
+  if (_desktop) await windowManager.ensureInitialized();
   try {
     await plugin.initialize(
+      onDidReceiveNotificationResponse: (r) => _bringToFront(r.payload),
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_stat_chat'),
         iOS: DarwinInitializationSettings(),
@@ -43,6 +60,7 @@ Future<void> startNotifications(Node node) async {
         id: n.peerId.hashCode & 0x7fffffff,
         title: n.title,
         body: n.body,
+        payload: n.peerId,
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             'mensajes',

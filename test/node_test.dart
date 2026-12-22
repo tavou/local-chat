@@ -253,4 +253,12 @@ void main() {
     await expectLater(claude.connect('clave'), throwsA(anything));
     expect(claude.file.readAsStringSync(), 'esto no es JSON');
   });
+
+  test('una reinstalación no deja el equipo repetido', () async {
+    final old = Peer(id: 'viejo', name: 'Beto', trusted: true);
+    a.peers[old.id] = old;
+    expect(a.visiblePeers.map((p) => p.id), [b.id]);
+    a.remove(old.id);
+    expect(a.peers.keys, [b.id]);
+  });
 }
