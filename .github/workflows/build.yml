@@ -11,7 +11,6 @@ jobs:
         include:
           - { name: android, os: ubuntu-latest, cmd: apk, out: build/app/outputs/flutter-apk/app-release.apk }
           - { name: windows, os: windows-latest, cmd: windows, out: build/windows/x64/runner/Release }
-          - { name: macos, os: macos-latest, cmd: macos, out: build/local_chat-macos.zip }
           - { name: linux, os: ubuntu-22.04, cmd: linux, out: build/linux/x64/release/bundle }
     runs-on: ${{ matrix.os }}
     steps:
@@ -39,8 +38,6 @@ jobs:
           foreach ($dll in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
             Copy-Item "$env:SystemRoot\System32\$dll" build/windows/x64/runner/Release/
           }
-      - if: matrix.name == 'macos'
-        run: ditto -c -k --keepParent build/macos/Build/Products/Release/*.app build/local_chat-macos.zip
       - uses: actions/upload-artifact@v4
         with:
           name: red-chat-${{ matrix.name }}
@@ -60,7 +57,6 @@ jobs:
         run: |
           mkdir out
           cp a/red-chat-android/*.apk out/LocalChat-android.apk
-          cp a/red-chat-macos/*.zip out/LocalChat-mac.zip
           (cd a/red-chat-windows && zip -qr ../../out/LocalChat-windows.zip .)
           chmod +x a/red-chat-linux/local_chat
           tar -C a/red-chat-linux -czf out/LocalChat-linux.tar.gz .
@@ -72,3 +68,22 @@ jobs:
           --repo "${{ github.repository }}" --target "${{ github.sha }}"
           --title "Local Chat 1.0.${{ github.run_number }}"
           --notes "Descarga el archivo de tu sistema. La guía de instalación está en el README."
+
+  # Aparte, porque las máquinas Mac a veces tardan y no deben frenar al resto.
+  mac:
+    needs: publicar
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.50.4', channel: stable }
+      - run: flutter test
+      - run: flutter build macos --release
+      - name: Añadir a la versión publicada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ditto -c -k --keepParent build/macos/Build/Products/Release/*.app LocalChat-mac.zip
+          gh release upload "v1.0.${{ github.run_number }}" LocalChat-mac.zip
