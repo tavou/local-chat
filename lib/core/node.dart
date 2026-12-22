@@ -8,6 +8,7 @@ import 'envelope.dart';
 import 'mcp.dart';
 import 'models.dart';
 
+export 'claude_config.dart';
 export 'mcp.dart';
 export 'models.dart';
 

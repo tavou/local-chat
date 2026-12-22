@@ -234,4 +234,23 @@ void main() {
     b.block(a.id, true);
     expect(await b.sendBuzz(a.id), isNot(429));
   });
+
+  test('conectar Claude conserva la configuración que ya había', () async {
+    final claude = ClaudeConfig({'CLAUDE_CONFIG_DIR': tmp.path});
+    claude.file.writeAsStringSync(
+      '{"tema":"oscuro","mcpServers":{"otro":{"type":"stdio"}}}',
+    );
+    await claude.connect('clave');
+    expect(await claude.connected('clave'), isTrue);
+    var saved = jsonDecode(claude.file.readAsStringSync());
+    expect(saved['tema'], 'oscuro');
+    expect(saved['mcpServers'].keys, containsAll(['otro', 'local-chat']));
+    await claude.disconnect();
+    saved = jsonDecode(claude.file.readAsStringSync());
+    expect(saved['mcpServers'].keys, ['otro']);
+
+    claude.file.writeAsStringSync('esto no es JSON');
+    await expectLater(claude.connect('clave'), throwsA(anything));
+    expect(claude.file.readAsStringSync(), 'esto no es JSON');
+  });
 }

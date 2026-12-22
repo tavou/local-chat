@@ -70,16 +70,85 @@ class Settings extends StatelessWidget {
       'http://127.0.0.1:$claudePort/mcp '
       '--header "Authorization: Bearer ${node.claudeToken}"';
 
+  static const example =
+      'Usa local-chat: saluda a mi contacto y espera su respuesta.';
+
+  void say(BuildContext context, String text) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> copy(BuildContext context, String value, String done) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (context.mounted) say(context, done);
+  }
+
+  Future<void> connectClaude(BuildContext context) async {
+    await node.setClaude(enabled: true);
+    try {
+      await ClaudeConfig().connect(node.claudeToken);
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Claude conectado'),
+          content: const Text(
+            '1. Cierra Claude por completo y vuelve a abrirlo.\n'
+            '2. En la app de Claude, entra a la pestaña Code.\n'
+            '3. Pídele que hable con un contacto.\n\n'
+            'Local Chat debe estar abierta.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => copy(context, example, 'Ejemplo copiado'),
+              child: const Text('Copiar ejemplo'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Entendido'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (context.mounted) {
+        say(context, 'No pude escribir la configuración. Usa el comando.');
+      }
+    }
+  }
+
+  Future<void> disconnectClaude(BuildContext context) async {
+    await node.setClaude(enabled: false);
+    try {
+      await ClaudeConfig().disconnect();
+    } catch (_) {
+      // El conector ya está apagado: la entrada que quede no sirve.
+    }
+  }
+
   Widget claudeSection(BuildContext context) => section('Claude', [
-    SwitchListTile(
-      title: const Text('Conectar Claude Code'),
-      subtitle: detail(
-        node.claudeEnabled && !node.claude.running
-            ? 'No se pudo abrir el puerto $claudePort.'
-            : 'Claude podrá leer y escribir a tus contactos de confianza.',
-      ),
-      value: node.claudeEnabled,
-      onChanged: (v) => node.setClaude(enabled: v),
+    FutureBuilder(
+      future: ClaudeConfig().connected(node.claudeToken),
+      builder: (context, snapshot) {
+        final on = node.claudeEnabled && (snapshot.data ?? false);
+        return ListTile(
+          title: Text(on ? 'Claude está conectado' : 'Claude sin conectar'),
+          subtitle: detail(
+            node.claudeEnabled && !node.claude.running
+                ? 'No se pudo abrir el puerto $claudePort.'
+                : 'Podrá leer y escribir a tus contactos de confianza.',
+          ),
+          trailing: on
+              ? TextButton(
+                  onPressed: () => disconnectClaude(context),
+                  child: const Text('Desconectar'),
+                )
+              : FilledButton(
+                  onPressed: () => connectClaude(context),
+                  child: const Text('Conectar'),
+                ),
+        );
+      },
     ),
     if (node.claudeEnabled) ...[
       SwitchListTile(
@@ -89,17 +158,12 @@ class Settings extends StatelessWidget {
         onChanged: (v) => node.setClaude(files: v),
       ),
       ListTile(
-        title: const Text('Copiar comando de conexión'),
+        title: const Text('Conectar a mano (avanzado)'),
         subtitle: detail(
-          'Pégalo una vez en la terminal. Contiene tu clave: no lo compartas.',
+          'Copia el comando para la terminal. Contiene tu clave.',
         ),
         trailing: const Icon(Icons.copy, color: mustard),
-        onTap: () async {
-          await Clipboard.setData(ClipboardData(text: claudeCommand));
-          if (!context.mounted) return;
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Comando copiado')));
-        },
+        onTap: () => copy(context, claudeCommand, 'Comando copiado'),
       ),
     ],
   ]);

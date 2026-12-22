@@ -36,10 +36,10 @@ En Windows, permite la app en el firewall para redes privadas.
   (se puede apagar en Ajustes).
 - En el menú del chat puedes dejar de confiar o bloquear un equipo.
 
-## Claude Code (computadoras)
-1. En Local Chat: Ajustes > Claude > "Conectar Claude Code".
-2. "Copiar comando de conexión" y pégalo una vez en la terminal.
-3. Con la app abierta, pide a Claude, por ejemplo:
+## Claude (computadoras)
+1. En Local Chat: Ajustes > Claude > **Conectar**.
+2. Cierra Claude y vuelve a abrirlo. Sirve la app de escritorio (pestaña Code) o Claude Code.
+3. Con Local Chat abierta, pide por ejemplo:
    "Colabora con Ana por Local Chat: envíale el avance y espera su respuesta".
 
 Cada persona hace lo mismo en su equipo, con su propia cuenta. Claude solo alcanza contactos de
