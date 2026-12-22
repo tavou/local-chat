@@ -261,4 +261,14 @@ void main() {
     a.remove(old.id);
     expect(a.peers.keys, [b.id]);
   });
+
+  test('el sonido propio solo admite WAV', () async {
+    final bad = File('${tmp.path}/x.wav')
+      ..writeAsStringSync('no es audio real');
+    expect(await a.setBuzzSound(bad.path), isFalse);
+    expect(await a.setBuzzSound('assets/buzz.wav'), isTrue);
+    expect(a.buzzSound.existsSync(), isTrue);
+    expect(await a.setBuzzSound(null), isTrue);
+    expect(a.buzzSound.existsSync(), isFalse);
+  });
 }

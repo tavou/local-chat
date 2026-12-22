@@ -28,7 +28,7 @@ class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
     super.initState();
     subscription = widget.node.notices.where((n) => n.buzz).listen((_) {
       controller.forward(from: 0);
-      playBuzz();
+      playBuzz(widget.node.buzzSound);
     });
   }
 

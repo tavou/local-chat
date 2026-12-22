@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/node.dart';
+import 'sound.dart';
 import 'theme.dart';
 
 class Settings extends StatelessWidget {
@@ -168,6 +169,17 @@ class Settings extends StatelessWidget {
     ],
   ]);
 
+  Future<void> chooseSound(BuildContext context) async {
+    final files = await FilePicker.pickFiles();
+    final path = files.firstOrNull?.path;
+    if (path == null) return;
+    final ok = await node.setBuzzSound(path);
+    if (ok) await playBuzz(node.buzzSound);
+    if (!ok && context.mounted) {
+      say(context, 'Elige un archivo .wav de menos de 2 MB.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // En celulares la carpeta la decide el sistema.
@@ -198,6 +210,34 @@ class Settings extends StatelessWidget {
                       subtitle: detail(node.downloadDir.path),
                       trailing: desktop ? const Icon(Icons.folder_open) : null,
                       onTap: desktop ? chooseFolder : null,
+                    ),
+                  ]),
+                  section('Zumbido', [
+                    FutureBuilder(
+                      future: node.buzzSound.exists(),
+                      builder: (context, snapshot) {
+                        final custom = snapshot.data ?? false;
+                        return ListTile(
+                          title: const Text('Elegir sonido'),
+                          subtitle: detail(
+                            custom
+                                ? 'Usando tu sonido. Archivo .wav'
+                                : 'Sonido de Local Chat. Acepta .wav',
+                          ),
+                          onTap: () => chooseSound(context),
+                          trailing: custom
+                              ? TextButton(
+                                  onPressed: () => node.setBuzzSound(null),
+                                  child: const Text('Restaurar'),
+                                )
+                              : const Icon(Icons.music_note, color: mustard),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      title: const Text('Probar sonido'),
+                      trailing: const Icon(Icons.play_arrow),
+                      onTap: () => playBuzz(node.buzzSound),
                     ),
                   ]),
                   section('Favoritos', [

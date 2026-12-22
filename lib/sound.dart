@@ -5,19 +5,23 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Reproduce el zumbido con lo que cada sistema ya trae.
-Future<void> playBuzz() async {
+Future<void> playBuzz(File custom) async {
   try {
     if (Platform.isAndroid) {
-      await const MethodChannel('red_chat/net').invokeMethod('buzz');
+      await const MethodChannel('red_chat/net')
+          .invokeMethod('buzz', await custom.exists() ? custom.path : null);
       return;
     }
     if (Platform.isIOS) {
       await HapticFeedback.vibrate();
       return;
     }
-    final file = File('${(await getTemporaryDirectory()).path}/lc_buzz.wav');
-    final data = await rootBundle.load('assets/buzz.wav');
-    await file.writeAsBytes(data.buffer.asUint8List());
+    var file = custom;
+    if (!await file.exists()) {
+      file = File('${(await getTemporaryDirectory()).path}/lc_buzz.wav');
+      final data = await rootBundle.load('assets/buzz.wav');
+      await file.writeAsBytes(data.buffer.asUint8List());
+    }
     if (Platform.isMacOS) {
       await Process.run('afplay', [file.path]);
     } else if (Platform.isWindows) {

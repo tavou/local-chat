@@ -583,6 +583,28 @@ class Node {
     _changed();
   }
 
+  /// Sonido elegido por la persona; si no hay, se usa el de la app.
+  File get buzzSound => File('${dataDir.path}/zumbido.wav');
+
+  /// Guarda una copia. Solo WAV, que todos los sistemas saben reproducir.
+  Future<bool> setBuzzSound(String? path) async {
+    if (path == null) {
+      if (await buzzSound.exists()) await buzzSound.delete();
+    } else {
+      final source = File(path);
+      if (await source.length() > 2 * 1024 * 1024) return false;
+      final head = await source.openRead(0, 12).expand((b) => b).toList();
+      if (head.length < 12 ||
+          String.fromCharCodes(head, 0, 4) != 'RIFF' ||
+          String.fromCharCodes(head, 8, 12) != 'WAVE') {
+        return false;
+      }
+      await source.copy(buzzSound.path);
+    }
+    _changed(persist: false);
+    return true;
+  }
+
   /// Al reinstalar la app, un equipo aparece con identidad nueva. La entrada
   /// vieja se oculta mientras haya otra en línea con el mismo nombre.
   List<Peer> get visiblePeers {

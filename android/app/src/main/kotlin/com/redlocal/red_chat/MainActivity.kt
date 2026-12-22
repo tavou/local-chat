@@ -3,6 +3,8 @@ package com.redlocal.red_chat
 import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
+import android.net.Uri
+import java.io.File
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -33,7 +35,13 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } else if (call.method == "buzz") {
                     vibrate()
-                    MediaPlayer.create(this, R.raw.buzz)?.apply {
+                    val custom = call.arguments as? String
+                    val player = if (custom != null) {
+                        MediaPlayer.create(this, Uri.fromFile(File(custom)))
+                    } else {
+                        MediaPlayer.create(this, R.raw.buzz)
+                    }
+                    player?.apply {
                         setOnCompletionListener { it.release() }
                         start()
                     }
