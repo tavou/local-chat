@@ -221,4 +221,17 @@ void main() {
       );
     },
   );
+
+  test('el zumbido llega una vez, con pausa, y no si está bloqueado', () async {
+    await a.sendText(b.id, 'hola');
+    b.trust(a.id);
+    await until(() => b.messages.length == 1);
+    final heard = b.notices.firstWhere((n) => n.buzz);
+    expect(await a.sendBuzz(b.id), 200);
+    expect((await heard).body, '¡Zumbido!');
+    expect(b.messages.last.buzz, isTrue);
+    expect(await a.sendBuzz(b.id), 429);
+    b.block(a.id, true);
+    expect(await b.sendBuzz(a.id), isNot(429));
+  });
 }

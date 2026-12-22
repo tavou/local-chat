@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core/node.dart';
 import 'notify.dart';
+import 'shake.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -59,6 +60,7 @@ class LocalChatApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
     home: Home(node),
+    builder: (_, child) => Shake(node, child!),
   );
 }
 
@@ -371,6 +373,17 @@ class _ChatState extends State<Chat> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  Future<void> buzz() async {
+    final code = await node.sendBuzz(widget.peerId);
+    if (code == 429) {
+      warn('Espera unos segundos antes de otro zumbido.');
+    } else if (code == 403) {
+      warn('${peer.name} debe aceptarte primero.');
+    } else if (code != 200) {
+      warn('No se pudo enviar el zumbido a ${peer.name}.');
+    }
+  }
+
   Future<void> attach() async {
     try {
       final files = await FilePicker.pickFiles();
@@ -409,7 +422,22 @@ class _ChatState extends State<Chat> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (m.isFile) ...file(m) else SelectableText(m.text),
+            if (m.buzz)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.vibration, color: mustard),
+                  const SizedBox(width: 8),
+                  Text(
+                    m.mine ? 'Enviaste un zumbido' : '¡Zumbido!',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              )
+            else if (m.isFile)
+              ...file(m)
+            else
+              SelectableText(m.text),
             const SizedBox(height: 2),
             Text(
               '${m.viaClaude ? 'Claude · ' : ''}'
@@ -566,6 +594,11 @@ class _ChatState extends State<Chat> {
                   tooltip: 'Enviar archivo',
                   onPressed: attach,
                   icon: const Icon(Icons.attach_file),
+                ),
+                IconButton(
+                  tooltip: 'Enviar zumbido',
+                  onPressed: buzz,
+                  icon: const Icon(Icons.vibration, color: mustard),
                 ),
                 const SizedBox(width: 4),
                 Expanded(

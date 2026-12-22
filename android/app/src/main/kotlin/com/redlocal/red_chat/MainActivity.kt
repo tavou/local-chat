@@ -3,6 +3,8 @@ package com.redlocal.red_chat
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.net.wifi.WifiManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -28,10 +30,24 @@ class MainActivity : FlutterActivity() {
                         lock = wifi.createMulticastLock("red_chat").apply { acquire() }
                     }
                     result.success(null)
+                } else if (call.method == "buzz") {
+                    vibrate()
+                    result.success(null)
                 } else {
                     result.notImplemented()
                 }
             }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate() {
+        val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        val pattern = longArrayOf(0, 180, 80, 180, 80, 300)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            vibrator.vibrate(pattern, -1)
+        }
     }
 
     override fun onDestroy() {

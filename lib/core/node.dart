@@ -435,6 +435,20 @@ class Node {
     switch (header['type']) {
       case 'accepted':
         unawaited(flush(from));
+      case 'buzz':
+        // Uno cada tanto: nadie puede dejar el equipo temblando.
+        if (!_mayBuzz('de $from')) return 429;
+        _add(
+          Message(
+            id: header['id'],
+            peerId: from,
+            mine: false,
+            text: 'Zumbido',
+            time: DateTime.now(),
+            buzz: true,
+          ),
+        );
+        _notify(Notice(from, peer.name, '¡Zumbido!', buzz: true));
       case 'msg':
         final text = Message(
           id: header['id'],
@@ -703,6 +717,40 @@ class Node {
   }
 
   /// Devuelve el código HTTP: 200 entregado, 403 falta que te acepten.
+  static const buzzPause = Duration(seconds: 10);
+  final Map<String, DateTime> _buzzed = {};
+
+  bool _mayBuzz(String key) {
+    final last = _buzzed[key];
+    final now = DateTime.now();
+    if (last != null && now.difference(last) < buzzPause) return false;
+    _buzzed[key] = now;
+    return true;
+  }
+
+  /// No queda en espera: un zumbido atrasado no sirve.
+  Future<int> sendBuzz(String peerId) async {
+    final peer = peers[peerId]!..trusted = true;
+    if (!_mayBuzz('a $peerId')) return 429;
+    final id = _newId();
+    final code = await _post(peer, {'type': 'buzz', 'id': id});
+    if (code == 200) {
+      _add(
+        Message(
+          id: id,
+          peerId: peerId,
+          mine: true,
+          text: 'Zumbido',
+          time: DateTime.now(),
+          buzz: true,
+        ),
+      );
+    } else {
+      _buzzed.remove('a $peerId');
+    }
+    return code;
+  }
+
   Future<int> sendText(
     String peerId,
     String text, {
@@ -802,7 +850,8 @@ class Node {
 }
 
 class Notice {
-  Notice(this.peerId, this.title, this.body);
+  Notice(this.peerId, this.title, this.body, {this.buzz = false});
+  final bool buzz;
   final String peerId;
   final String title;
   final String body;
