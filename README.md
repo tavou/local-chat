@@ -31,6 +31,11 @@ Ajustes del Sistema > Privacidad y seguridad > "Abrir igualmente". Permite el ac
 
 En Windows, permite la app en el firewall para redes privadas.
 
+## Favoritos y seguridad
+- La estrella de un chat marca el equipo como favorito: sus archivos se reciben sin preguntar
+  (se puede apagar en Ajustes).
+- En el menú del chat puedes dejar de confiar o bloquear un equipo.
+
 ## Compilar
     flutter test
     flutter run

@@ -7,6 +7,8 @@ class Peer {
     this.host,
     this.port = 0,
     this.trusted = false,
+    this.favorite = false,
+    this.blocked = false,
   });
 
   final String id;
@@ -14,6 +16,10 @@ class Peer {
   String? host;
   int port;
   bool trusted;
+
+  /// Sus archivos se pueden recibir sin preguntar.
+  bool favorite;
+  bool blocked;
   DateTime? lastSeen;
 
   bool get online =>
@@ -25,6 +31,8 @@ class Peer {
     'host': host,
     'port': port,
     'trusted': trusted,
+    'favorite': favorite,
+    'blocked': blocked,
   };
 
   factory Peer.fromJson(Map<String, dynamic> j) => Peer(
@@ -33,6 +41,8 @@ class Peer {
     host: j['host'],
     port: j['port'],
     trusted: j['trusted'],
+    favorite: j['favorite'] ?? false,
+    blocked: j['blocked'] ?? false,
   );
 }
 

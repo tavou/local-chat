@@ -7,6 +7,10 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'core/node.dart';
+import 'settings.dart';
+import 'theme.dart';
+
+export 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,7 +27,7 @@ Future<void> main() async {
         ? 'Mi celular'
         : Platform.localHostname,
   );
-  runApp(RedChatApp(node));
+  runApp(LocalChatApp(node));
 }
 
 /// Carpeta donde quedan los archivos recibidos, según el sistema.
@@ -43,59 +47,8 @@ Future<String> downloadRoot() async {
   }
 }
 
-const accent = Color(0xFFFF1F8F);
-const _surface = Color(0xFF121214);
-const _raised = Color(0xFF1C1C20);
-const _muted = Color(0xFF9A9AA5);
-
-ThemeData buildTheme() {
-  final colors =
-      ColorScheme.fromSeed(
-        seedColor: accent,
-        brightness: Brightness.dark,
-      ).copyWith(
-        primary: accent,
-        onPrimary: Colors.white,
-        surface: Colors.black,
-        surfaceContainerHighest: _raised,
-        onSurfaceVariant: _muted,
-      );
-  return ThemeData(
-    colorScheme: colors,
-    fontFamily: 'Poppins',
-    scaffoldBackgroundColor: Colors.black,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.black,
-      scrolledUnderElevation: 0,
-      titleTextStyle: TextStyle(
-        fontFamily: 'Poppins',
-        fontSize: 18,
-        fontWeight: FontWeight.w600,
-        color: Colors.white,
-      ),
-    ),
-    dividerTheme: const DividerThemeData(color: _raised, space: 1),
-    dialogTheme: const DialogThemeData(backgroundColor: _surface),
-    snackBarTheme: const SnackBarThemeData(
-      backgroundColor: _raised,
-      contentTextStyle: TextStyle(fontFamily: 'Poppins', color: Colors.white),
-      behavior: SnackBarBehavior.floating,
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: _raised,
-      hintStyle: const TextStyle(color: _muted),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(26),
-        borderSide: BorderSide.none,
-      ),
-    ),
-  );
-}
-
-class RedChatApp extends StatelessWidget {
-  const RedChatApp(this.node, {super.key});
+class LocalChatApp extends StatelessWidget {
+  const LocalChatApp(this.node, {super.key});
   final Node node;
 
   @override
@@ -104,110 +57,6 @@ class RedChatApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
     home: Home(node),
-  );
-}
-
-/// Inicial del equipo, con un punto verde cuando está conectado.
-class Avatar extends StatelessWidget {
-  const Avatar(this.peer, {super.key, this.size = 46});
-  final Peer peer;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = peer.name.trim();
-    return Stack(
-      children: [
-        Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              colors: [accent, Color(0xFF7A2CF0)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Text(
-            name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: size * .4,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        if (peer.online)
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              width: size * .28,
-              height: size * .28,
-              decoration: BoxDecoration(
-                color: const Color(0xFF34D399),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.black, width: 2),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Pantalla vacía con icono y explicación.
-class Empty extends StatelessWidget {
-  const Empty(this.icon, this.title, this.detail, {super.key});
-  final IconData icon;
-  final String title;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: accent.withValues(alpha: .12),
-            ),
-            child: Icon(icon, size: 40, color: accent),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            detail,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: _muted),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// Redibuja cuando cambia algo en el nodo.
-class Live extends StatelessWidget {
-  const Live(this.node, this.builder, {super.key});
-  final Node node;
-  final WidgetBuilder builder;
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<void>(
-    stream: node.changes,
-    builder: (context, _) => builder(context),
   );
 }
 
@@ -289,7 +138,7 @@ class _HomeState extends State<Home> {
     margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
     padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
     decoration: BoxDecoration(
-      color: _surface,
+      color: surface,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Row(
@@ -308,7 +157,7 @@ class _HomeState extends State<Home> {
                 node.addresses.isEmpty
                     ? 'Sin red local. Conéctate a un wifi.'
                     : 'Mi IP: ${node.addresses.join(', ')}',
-                style: const TextStyle(fontSize: 12, color: _muted),
+                style: const TextStyle(fontSize: 12, color: muted),
               ),
             ],
           ),
@@ -327,13 +176,16 @@ class _HomeState extends State<Home> {
     child: ListTile(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       selected: wide && p.id == selected,
-      selectedTileColor: _raised,
+      selectedTileColor: raised,
       selectedColor: Colors.white,
       leading: Avatar(p),
+      trailing: p.favorite
+          ? const Icon(Icons.star_rounded, color: mustard, size: 20)
+          : null,
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w500)),
       subtitle: Text(
         p.online ? p.host ?? '' : 'Sin conexión reciente',
-        style: const TextStyle(fontSize: 12, color: _muted),
+        style: const TextStyle(fontSize: 12, color: muted),
       ),
       onTap: () => open(p, wide),
     ),
@@ -359,17 +211,26 @@ class _HomeState extends State<Home> {
           onPressed: connect,
           icon: const Icon(Icons.add_link),
         ),
+        IconButton(
+          tooltip: 'Ajustes',
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => Settings(node)),
+          ),
+          icon: const Icon(Icons.settings_outlined),
+        ),
         const SizedBox(width: 4),
       ],
     ),
     body: SafeArea(
       child: Live(node, (context) {
         final peers = node.peers.values.toList()
-          ..sort(
-            (a, b) => a.online == b.online
-                ? a.name.compareTo(b.name)
-                : (a.online ? -1 : 1),
-          );
+          ..removeWhere((p) => p.blocked)
+          ..sort((a, b) {
+            if (a.favorite != b.favorite) return a.favorite ? -1 : 1;
+            if (a.online != b.online) return a.online ? -1 : 1;
+            return a.name.compareTo(b.name);
+          });
         return Column(
           children: [
             myCard(),
@@ -426,7 +287,7 @@ class _Request extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-    color: _surface,
+    color: surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
       side: const BorderSide(color: accent),
@@ -520,7 +381,7 @@ class _ChatState extends State<Chat> {
         margin: EdgeInsets.fromLTRB(m.mine ? 56 : 14, 3, m.mine ? 14 : 56, 3),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
         decoration: BoxDecoration(
-          color: m.mine ? const Color(0xFFC2136E) : _raised,
+          color: m.mine ? mine : raised,
           borderRadius: BorderRadius.only(
             topLeft: big,
             topRight: big,
@@ -610,7 +471,7 @@ class _ChatState extends State<Chat> {
                 ' · Código ${s.data ?? ''}',
                 style: const TextStyle(
                   fontSize: 12,
-                  color: _muted,
+                  color: muted,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -621,9 +482,40 @@ class _ChatState extends State<Chat> {
     ],
   );
 
+  List<Widget> actions() => [
+    IconButton(
+      tooltip: peer.favorite ? 'Quitar de favoritos' : 'Marcar como favorito',
+      onPressed: () => node.setFavorite(widget.peerId, !peer.favorite),
+      icon: Icon(
+        peer.favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+        color: peer.favorite ? mustard : null,
+      ),
+    ),
+    PopupMenuButton<void>(
+      color: raised,
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          onTap: () => node.revoke(widget.peerId),
+          child: const Text('Dejar de confiar'),
+        ),
+        PopupMenuItem(
+          onTap: () {
+            node.block(widget.peerId, true);
+            if (Navigator.canPop(context)) Navigator.pop(context);
+          },
+          child: const Text('Bloquear equipo'),
+        ),
+      ],
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(titleSpacing: 8, title: Live(node, (_) => header())),
+    appBar: AppBar(
+      titleSpacing: 8,
+      title: Live(node, (_) => header()),
+      actions: [Live(node, (_) => Row(children: actions()))],
+    ),
     body: SafeArea(
       child: Column(
         children: [

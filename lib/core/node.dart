@@ -19,7 +19,11 @@ class Node {
   Node._(this.dataDir, this.downloadDir, this.identity, this.name);
 
   final Directory dataDir;
-  final Directory downloadDir;
+  Directory downloadDir;
+
+  /// Recibir sin preguntar los archivos de equipos favoritos.
+  bool autoReceive = true;
+  bool keepHistory = true;
   final Identity identity;
   String name;
 
@@ -71,6 +75,13 @@ class Node {
       identity,
       saved['name'] ?? defaultName,
     );
+    node
+      ..autoReceive = saved['autoReceive'] ?? true
+      ..keepHistory = saved['keepHistory'] ?? true;
+    if (saved['folder'] != null) {
+      final chosen = Directory(saved['folder']);
+      if (await chosen.exists()) node.downloadDir = chosen;
+    }
     for (final p in saved['peers'] ?? []) {
       final peer = Peer.fromJson(p);
       node.peers[peer.id] = peer;
@@ -97,7 +108,10 @@ class Node {
       'seed': base64.encode(await identity.seed()),
       'name': name,
       'peers': peers.values.map((p) => p.toJson()).toList(),
-      'messages': messages.map((m) => m.toJson()).toList(),
+      'messages': keepHistory ? messages.map((m) => m.toJson()).toList() : [],
+      'autoReceive': autoReceive,
+      'keepHistory': keepHistory,
+      'folder': downloadDir.path,
     });
     final tmp = File('${_stateFile.path}.tmp');
     await tmp.writeAsString(data, flush: true);
@@ -376,6 +390,7 @@ class Node {
       req.connectionInfo!.remoteAddress.address,
       header['port'],
     );
+    if (peer.blocked) return 403;
     if (!peer.trusted) {
       if (!_pending.contains(from)) {
         _pending.add(from);
@@ -397,17 +412,18 @@ class Node {
       case 'offer':
         final size = header['size'] as int;
         if (size < 0) return 400;
-        _add(
-          Message(
-            id: header['id'],
-            peerId: from,
-            mine: false,
-            text: safeName(header['file']),
-            size: size,
-            state: FileState.offered,
-            time: DateTime.now(),
-          ),
+        final offer = Message(
+          id: header['id'],
+          peerId: from,
+          mine: false,
+          text: safeName(header['file']),
+          size: size,
+          state: FileState.offered,
+          time: DateTime.now(),
         );
+        if (_add(offer) && peer.favorite && autoReceive) {
+          unawaited(answerFile(offer, true));
+        }
       case 'answer':
         final m = _find(from, header['id'], mine: true);
         if (m == null || m.state != FileState.offered) return 409;
@@ -436,15 +452,53 @@ class Node {
     _changed();
   }
 
+  /// Marcar favorito implica confiar en el equipo.
+  void setFavorite(String peerId, bool value) {
+    final p = peers[peerId]!;
+    p.favorite = value;
+    if (value) trust(peerId);
+    _changed();
+  }
+
+  /// Deja de confiar: tendrá que pedir permiso otra vez.
+  void revoke(String peerId) {
+    peers[peerId]!
+      ..trusted = false
+      ..favorite = false;
+    _changed();
+  }
+
+  void block(String peerId, bool value) {
+    revoke(peerId);
+    peers[peerId]!.blocked = value;
+    _pending.remove(peerId);
+    _changed();
+  }
+
+  void clearHistory() {
+    messages.removeWhere(
+      (m) => m.state != FileState.transferring && m.state != FileState.offered,
+    );
+    _changed();
+  }
+
+  void updateSettings({bool? autoReceive, bool? keepHistory, String? folder}) {
+    this.autoReceive = autoReceive ?? this.autoReceive;
+    this.keepHistory = keepHistory ?? this.keepHistory;
+    if (folder != null) downloadDir = Directory(folder);
+    _changed();
+  }
+
   void ignore(String peerId) {
     _pending.remove(peerId);
     _changed(persist: false);
   }
 
-  void _add(Message m) {
-    if (messages.any((x) => x.id == m.id && x.peerId == m.peerId)) return;
+  bool _add(Message m) {
+    if (messages.any((x) => x.id == m.id && x.peerId == m.peerId)) return false;
     messages.add(m);
     _changed();
+    return true;
   }
 
   Message? _find(String peerId, String msgId, {required bool mine}) {
@@ -463,13 +517,13 @@ class Node {
     return n.isEmpty ? 'archivo' : n;
   }
 
-  File _freeFile(String fileName) {
+  File _freeFile(Directory dir, String fileName) {
     final dot = fileName.lastIndexOf('.');
     final base = dot > 0 ? fileName.substring(0, dot) : fileName;
     final ext = dot > 0 ? fileName.substring(dot) : '';
-    var f = File('${downloadDir.path}/$fileName');
+    var f = File('${dir.path}/$fileName');
     for (var i = 1; f.existsSync(); i++) {
-      f = File('${downloadDir.path}/$base ($i)$ext');
+      f = File('${dir.path}/$base ($i)$ext');
     }
     return f;
   }
@@ -492,7 +546,7 @@ class Node {
     if (m.transferred == m.size) {
       _incoming.remove('$from/${header['id']}');
       await inc.sink.close();
-      final dest = _freeFile(m.text);
+      final dest = _freeFile(inc.part.parent, m.text);
       await inc.part.rename(dest.path);
       m
         ..path = dest.path

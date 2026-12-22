@@ -110,4 +110,22 @@ void main() {
     expect(Node.safeName(r'C:\x\..'), 'archivo');
     expect(Node.safeName('.oculto'), 'oculto');
   });
+
+  test('de un favorito se recibe sin preguntar; bloqueado no entra', () async {
+    await a.sendText(b.id, 'hola');
+    b.setFavorite(a.id, true);
+    final src = File('${tmp.path}/nota.txt')..writeAsStringSync('dato');
+    await a.sendFile(b.id, src.path);
+    await until(() => b.messages.last.state == FileState.done);
+    expect(File(b.messages.last.path!).readAsStringSync(), 'dato');
+    await until(() => a.messages.last.state == FileState.done);
+
+    b.updateSettings(autoReceive: false);
+    await a.sendFile(b.id, src.path);
+    expect(b.messages.last.state, FileState.offered);
+
+    b.block(a.id, true);
+    expect(await a.sendText(b.id, 'sigo aquí'), 403);
+    expect(b.pending, isEmpty);
+  });
 }
