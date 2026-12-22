@@ -605,16 +605,30 @@ class Node {
     return true;
   }
 
-  /// Al reinstalar la app, un equipo aparece con identidad nueva. La entrada
-  /// vieja se oculta mientras haya otra en línea con el mismo nombre.
+  /// La lista se limpia sola. Un equipo sin conexión solo aparece si es
+  /// favorito o tiene conversación, y una sola vez por nombre: al reinstalar
+  /// la app vuelve con identidad nueva y la anterior ya no sirve.
   List<Peer> get visiblePeers {
+    String key(Peer p) => p.name.replaceAll(RegExp(r'\s'), '').toLowerCase();
+    final last = <String, DateTime>{for (final m in messages) m.peerId: m.time};
     final online = {
       for (final p in peers.values)
-        if (p.online) p.name,
+        if (p.online && !p.blocked) key(p),
     };
+    // De los desconectados queda el de la conversación más reciente.
+    final offline = <String, Peer>{};
+    for (final p in peers.values) {
+      if (p.online || p.blocked || online.contains(key(p))) continue;
+      if (!p.favorite && !last.containsKey(p.id)) continue;
+      final other = offline[key(p)];
+      final newer =
+          other == null ||
+          (last[p.id] ?? DateTime(0)).isAfter(last[other.id] ?? DateTime(0));
+      if (newer) offline[key(p)] = p;
+    }
     return [
       for (final p in peers.values)
-        if (!p.blocked && (p.online || !online.contains(p.name))) p,
+        if (!p.blocked && (p.online || offline[key(p)] == p)) p,
     ];
   }
 

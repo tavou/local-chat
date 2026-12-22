@@ -271,4 +271,24 @@ void main() {
     expect(await a.setBuzzSound(null), isTrue);
     expect(a.buzzSound.existsSync(), isFalse);
   });
+
+  test('los equipos antiguos desaparecen de la lista', () async {
+    void addPeer(String id, String name) =>
+        a.peers[id] = Peer(id: id, name: name, trusted: true);
+    void talked(String id, int day) => a.messages.add(
+      Message(
+        id: 'm$id',
+        peerId: id,
+        mine: true,
+        text: 'hola',
+        time: DateTime(2026, 1, day),
+      ),
+    );
+    addPeer('sin-chat', 'Adolfo');
+    addPeer('viejo', 'Adolfo');
+    addPeer('nuevo', 'adolfo ');
+    talked('viejo', 1);
+    talked('nuevo', 2);
+    expect(a.visiblePeers.map((p) => p.id), [b.id, 'nuevo']);
+  });
 }
