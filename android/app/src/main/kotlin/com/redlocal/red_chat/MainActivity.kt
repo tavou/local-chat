@@ -1,6 +1,8 @@
 package com.redlocal.red_chat
 
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.net.wifi.WifiManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -11,6 +13,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val service = Intent(this, KeepAliveService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(service)
+        } else {
+            startService(service)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "red_chat/net")
             .setMethodCallHandler { call, result ->
                 if (call.method == "multicastLock") {
@@ -24,5 +32,12 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        stopService(Intent(this, KeepAliveService::class.java))
+        lock?.release()
+        lock = null
+        super.onDestroy()
     }
 }

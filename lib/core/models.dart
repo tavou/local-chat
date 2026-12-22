@@ -57,6 +57,7 @@ class Message {
     this.path,
     this.state,
     this.failed = false,
+    this.viaClaude = false,
   });
 
   final String id;
@@ -70,6 +71,9 @@ class Message {
   String? path;
   FileState? state;
   bool failed;
+
+  /// Lo escribió Claude y no la persona.
+  final bool viaClaude;
   int transferred = 0;
 
   bool get isFile => size != null;
@@ -84,6 +88,7 @@ class Message {
     'path': path,
     'state': state?.name,
     'failed': failed,
+    'claude': viaClaude,
   };
 
   factory Message.fromJson(Map<String, dynamic> j) {
@@ -102,6 +107,7 @@ class Message {
       path: j['path'],
       state: state,
       failed: j['failed'] ?? false,
+      viaClaude: j['claude'] ?? false,
     );
   }
 }

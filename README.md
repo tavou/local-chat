@@ -20,7 +20,7 @@ En el firewall, permite las redes privadas.
 **Mac:** abre el zip y arrastra la app a Aplicaciones. Ábrela una vez; si se bloquea, ve a
 Ajustes del Sistema > Privacidad y seguridad > "Abrir igualmente". Permite el acceso a la red local.
 
-**Linux:** `mkdir localchat && tar -xzf LocalChat-linux.tar.gz -C localchat && ./localchat/local_chat`
+**Linux** (para el menú usa como icono `data/flutter_assets/assets/icon.png`): `mkdir localchat && tar -xzf LocalChat-linux.tar.gz -C localchat && ./localchat/local_chat`
 
 **iPhone:** todavía no hay instalador.
 
@@ -36,6 +36,19 @@ En Windows, permite la app en el firewall para redes privadas.
   (se puede apagar en Ajustes).
 - En el menú del chat puedes dejar de confiar o bloquear un equipo.
 
+## Claude Code (computadoras)
+1. En Local Chat: Ajustes > Claude > "Conectar Claude Code".
+2. "Copiar comando de conexión" y pégalo una vez en la terminal.
+3. Con la app abierta, pide a Claude, por ejemplo:
+   "Colabora con Ana por Local Chat: envíale el avance y espera su respuesta".
+
+Cada persona hace lo mismo en su equipo, con su propia cuenta. Claude solo alcanza contactos de
+confianza, no envía archivos salvo que lo actives y se detiene tras 20 envíos seguidos.
+No apruebes herramientas "para siempre" si trabajas con alguien en quien no confías del todo.
+
+## Notificaciones
+Llegan con la app minimizada o en segundo plano, no con la app cerrada.
+
 ## Compilar
     flutter test
     flutter run
@@ -49,5 +62,4 @@ usa "Conectar por IP".
 
 ## Pendiente
 - Chats en grupo.
-- Conector MCP para que dos Claude se envíen mensajes.
-- Recibir con la app en segundo plano en celulares.
+- Avisos con la app cerrada en celulares.

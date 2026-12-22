@@ -5,8 +5,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'envelope.dart';
+import 'mcp.dart';
 import 'models.dart';
 
+export 'mcp.dart';
 export 'models.dart';
 
 const discoveryPort = 53535;
@@ -24,6 +26,21 @@ class Node {
   /// Recibir sin preguntar los archivos de equipos favoritos.
   bool autoReceive = true;
   bool keepHistory = true;
+
+  /// Conector de Claude: apagado hasta que la persona lo active.
+  bool claudeEnabled = false;
+  bool claudeFiles = false;
+  String claudeToken = '';
+
+  /// Envíos seguidos de Claude desde la última vez que escribió la persona.
+  int claudeTurns = 0;
+  late final ClaudeBridge claude = ClaudeBridge(this);
+  int _claudeWanted = claudePort;
+
+  final _notices = StreamController<Notice>.broadcast();
+
+  /// Novedades de otros equipos, para avisar a la persona.
+  Stream<Notice> get notices => _notices.stream;
   final Identity identity;
   String name;
 
@@ -57,6 +74,7 @@ class Node {
     required Directory downloadDir,
     required String defaultName,
     bool discovery = true,
+    int claudeAt = claudePort,
     int port = discoveryPort,
   }) async {
     await dataDir.create(recursive: true);
@@ -77,7 +95,13 @@ class Node {
     );
     node
       ..autoReceive = saved['autoReceive'] ?? true
-      ..keepHistory = saved['keepHistory'] ?? true;
+      ..keepHistory = saved['keepHistory'] ?? true
+      ..claudeEnabled = saved['claudeEnabled'] ?? false
+      ..claudeFiles = saved['claudeFiles'] ?? false
+      ..claudeToken = saved['claudeToken'] ?? ''
+      .._claudeWanted = claudeAt;
+    if (node.claudeToken.isEmpty)
+      node.claudeToken = node._newId() + node._newId();
     if (saved['folder'] != null) {
       final chosen = Directory(saved['folder']);
       if (await chosen.exists()) node.downloadDir = chosen;
@@ -91,6 +115,7 @@ class Node {
     }
     await node._listen(port);
     if (discovery) await node._discover();
+    await node._applyClaude();
     await node.save();
     return node;
   }
@@ -111,6 +136,9 @@ class Node {
       'messages': keepHistory ? messages.map((m) => m.toJson()).toList() : [],
       'autoReceive': autoReceive,
       'keepHistory': keepHistory,
+      'claudeEnabled': claudeEnabled,
+      'claudeFiles': claudeFiles,
+      'claudeToken': claudeToken,
       'folder': downloadDir.path,
     });
     final tmp = File('${_stateFile.path}.tmp');
@@ -129,6 +157,7 @@ class Node {
 
   Future<void> close() async {
     _closed = true;
+    await claude.stop();
     _timer?.cancel();
     _udp?.close();
     _scanner.close(force: true);
@@ -139,6 +168,7 @@ class Node {
     }
     await save();
     await _changes.close();
+    await _notices.close();
   }
 
   // ---------------------------------------------------------------- red
@@ -397,6 +427,7 @@ class Node {
     if (!peer.trusted) {
       if (!_pending.contains(from)) {
         _pending.add(from);
+        _notify(Notice(from, peer.name, 'Quiere escribirte'));
         _changed(persist: false);
       }
       return 403;
@@ -405,15 +436,15 @@ class Node {
       case 'accepted':
         unawaited(flush(from));
       case 'msg':
-        _add(
-          Message(
-            id: header['id'],
-            peerId: from,
-            mine: false,
-            text: header['text'],
-            time: DateTime.now(),
-          ),
+        final text = Message(
+          id: header['id'],
+          peerId: from,
+          mine: false,
+          text: header['text'],
+          time: DateTime.now(),
+          viaClaude: header['claude'] == true,
         );
+        if (_add(text)) _notify(Notice(from, peer.name, text.text));
       case 'offer':
         final size = header['size'] as int;
         if (size < 0) return 400;
@@ -425,9 +456,13 @@ class Node {
           size: size,
           state: FileState.offered,
           time: DateTime.now(),
+          viaClaude: header['claude'] == true,
         );
-        if (_add(offer) && peer.favorite && autoReceive) {
-          unawaited(answerFile(offer, true));
+        if (_add(offer)) {
+          _notify(Notice(from, peer.name, 'Archivo: ${offer.text}'));
+          if (peer.favorite && autoReceive) {
+            unawaited(answerFile(offer, true));
+          }
         }
       case 'answer':
         final m = _find(from, header['id'], mine: true);
@@ -490,12 +525,18 @@ class Node {
         ..transferred = 0;
     }
     m.failed = false;
-    final code = await _post(
-      peer,
-      m.isFile
-          ? {'type': 'offer', 'id': m.id, 'file': m.text, 'size': m.size}
-          : {'type': 'msg', 'id': m.id, 'text': m.text},
-    );
+    final code = await _post(peer, {
+      'id': m.id,
+      'claude': m.viaClaude,
+      if (m.isFile) ...{
+        'type': 'offer',
+        'file': m.text,
+        'size': m.size,
+      } else ...{
+        'type': 'msg',
+        'text': m.text,
+      },
+    });
     if (code != 200) {
       m.failed = true;
       if (m.isFile) m.state = FileState.failed;
@@ -538,6 +579,27 @@ class Node {
     this.autoReceive = autoReceive ?? this.autoReceive;
     this.keepHistory = keepHistory ?? this.keepHistory;
     if (folder != null) downloadDir = Directory(folder);
+    _changed();
+  }
+
+  void _notify(Notice n) {
+    if (!_notices.isClosed) _notices.add(n);
+  }
+
+  Future<void> _applyClaude() async {
+    if (!claudeEnabled) return claude.stop();
+    try {
+      await claude.start(_claudeWanted);
+    } on SocketException {
+      // Puerto ocupado: queda apagado y Ajustes lo muestra.
+    }
+  }
+
+  Future<void> setClaude({bool? enabled, bool? files}) async {
+    claudeEnabled = enabled ?? claudeEnabled;
+    claudeFiles = files ?? claudeFiles;
+    claudeTurns = 0;
+    await _applyClaude();
     _changed();
   }
 
@@ -641,7 +703,12 @@ class Node {
   }
 
   /// Devuelve el código HTTP: 200 entregado, 403 falta que te acepten.
-  Future<int> sendText(String peerId, String text) async {
+  Future<int> sendText(
+    String peerId,
+    String text, {
+    bool viaClaude = false,
+  }) async {
+    if (!viaClaude) claudeTurns = 0;
     final peer = peers[peerId]!..trusted = true;
     final m = Message(
       id: _newId(),
@@ -649,13 +716,19 @@ class Node {
       mine: true,
       text: text,
       time: DateTime.now(),
+      viaClaude: viaClaude,
     );
     await flush(peerId);
     _add(m);
     return _deliver(peer, m);
   }
 
-  Future<int> sendFile(String peerId, String path) async {
+  Future<int> sendFile(
+    String peerId,
+    String path, {
+    bool viaClaude = false,
+  }) async {
+    if (!viaClaude) claudeTurns = 0;
     final peer = peers[peerId]!..trusted = true;
     final m = Message(
       id: _newId(),
@@ -666,6 +739,7 @@ class Node {
       path: path,
       state: FileState.offered,
       time: DateTime.now(),
+      viaClaude: viaClaude,
     );
     await flush(peerId);
     _add(m);
@@ -725,6 +799,13 @@ class Node {
     m.state = m.transferred == m.size ? FileState.done : FileState.failed;
     _changed();
   }
+}
+
+class Notice {
+  Notice(this.peerId, this.title, this.body);
+  final String peerId;
+  final String title;
+  final String body;
 }
 
 class _Incoming {

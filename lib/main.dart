@@ -7,6 +7,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'core/node.dart';
+import 'notify.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -27,6 +28,7 @@ Future<void> main() async {
         ? 'Mi celular'
         : Platform.localHostname,
   );
+  await startNotifications(node);
   runApp(LocalChatApp(node));
 }
 
@@ -410,6 +412,7 @@ class _ChatState extends State<Chat> {
             if (m.isFile) ...file(m) else SelectableText(m.text),
             const SizedBox(height: 2),
             Text(
+              '${m.viaClaude ? 'Claude · ' : ''}'
               '${TimeOfDay.fromDateTime(m.time).format(context)}'
               '${m.failed ? ' · pendiente' : ''}',
               style: const TextStyle(fontSize: 11, color: Colors.white70),

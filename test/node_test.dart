@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -22,6 +23,7 @@ void main() {
     defaultName: n,
     discovery: false,
     port: 0,
+    claudeAt: 0,
   );
 
   setUp(() async {
@@ -129,4 +131,94 @@ void main() {
     expect(await a.sendText(b.id, 'sigo aquí'), 403);
     expect(b.pending, isEmpty);
   });
+
+  Future<(int, Map<String, dynamic>)> rpc(
+    String method, [
+    Map<String, dynamic> params = const {},
+    String? token,
+    String? origin,
+  ]) async {
+    final client = HttpClient();
+    final req = await client.post('127.0.0.1', a.claude.port, '/mcp');
+    req.headers.set('authorization', 'Bearer ${token ?? a.claudeToken}');
+    if (origin != null) req.headers.set('origin', origin);
+    req.add(
+      utf8.encode(jsonEncode({'id': 1, 'method': method, 'params': params})),
+    );
+    final res = await req.close();
+    final body = await utf8.decodeStream(res);
+    client.close();
+    return (
+      res.statusCode,
+      body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<(bool, String)> tool(String name, Map<String, dynamic> args) async {
+    final (_, j) = await rpc('tools/call', {'name': name, 'arguments': args});
+    final r = j['result'];
+    return (r['isError'] as bool, r['content'][0]['text'] as String);
+  }
+
+  test(
+    'Claude lee, espera y envía; con clave, límite y sin secretos',
+    () async {
+      await a.sendText(b.id, 'hola');
+      b.trust(a.id);
+      await until(() => b.messages.length == 1);
+      expect(a.claude.running, isFalse);
+      await a.setClaude(enabled: true);
+
+      expect((await rpc('tools/list', {}, 'mala')).$1, 401);
+      expect((await rpc('tools/list', {}, null, 'http://x.test')).$1, 403);
+      final (_, list) = await rpc('tools/list');
+      expect((list['result']['tools'] as List).length, 6);
+
+      final waiting = tool('wait_for_message', {'contact': 'beto'});
+      await b.sendText(a.id, 'dato de Beto');
+      expect((await waiting).$2, contains('dato de Beto'));
+      expect(
+        (await tool('wait_for_message', {
+          'contact': 'Beto',
+          'timeout_seconds': 1,
+        })).$2,
+        'Todavía no llega nada.',
+      );
+
+      expect(
+        (await tool('send_message', {'contact': 'Beto', 'text': 'ok'})).$2,
+        'Entregado.',
+      );
+      expect(b.messages.last.viaClaude, isTrue);
+
+      final file = File('${tmp.path}/informe.txt')..writeAsStringSync('x');
+      final args = {'contact': 'Beto', 'path': file.path};
+      expect((await tool('send_file', args)).$1, isTrue);
+      await a.setClaude(files: true);
+      final secret = File('${tmp.path}/.ssh/id')..createSync(recursive: true);
+      expect(
+        (await tool('send_file', {'contact': 'Beto', 'path': secret.path})).$1,
+        isTrue,
+      );
+      final state = '${a.dataDir.path}/state.json';
+      expect(
+        (await tool('send_file', {'contact': 'Beto', 'path': state})).$1,
+        isTrue,
+      );
+      expect((await tool('send_file', args)).$1, isFalse);
+
+      a.claudeTurns = claudeTurnLimit;
+      expect(
+        (await tool('send_message', {'contact': 'Beto', 'text': 'más'})).$1,
+        isTrue,
+      );
+      await a.sendText(b.id, 'sigue');
+      expect(
+        (await tool('send_message', {'contact': 'Beto', 'text': 'más'})).$1,
+        isFalse,
+      );
+    },
+  );
 }

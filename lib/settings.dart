@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/node.dart';
 import 'theme.dart';
@@ -64,6 +65,45 @@ class Settings extends StatelessWidget {
     if (ok == true) node.clearHistory();
   }
 
+  String get claudeCommand =>
+      'claude mcp add --scope user --transport http local-chat '
+      'http://127.0.0.1:$claudePort/mcp '
+      '--header "Authorization: Bearer ${node.claudeToken}"';
+
+  Widget claudeSection(BuildContext context) => section('Claude', [
+    SwitchListTile(
+      title: const Text('Conectar Claude Code'),
+      subtitle: detail(
+        node.claudeEnabled && !node.claude.running
+            ? 'No se pudo abrir el puerto $claudePort.'
+            : 'Claude podrá leer y escribir a tus contactos de confianza.',
+      ),
+      value: node.claudeEnabled,
+      onChanged: (v) => node.setClaude(enabled: v),
+    ),
+    if (node.claudeEnabled) ...[
+      SwitchListTile(
+        title: const Text('Permitir que Claude envíe archivos'),
+        subtitle: detail('Nunca archivos ocultos ni de configuración.'),
+        value: node.claudeFiles,
+        onChanged: (v) => node.setClaude(files: v),
+      ),
+      ListTile(
+        title: const Text('Copiar comando de conexión'),
+        subtitle: detail(
+          'Pégalo una vez en la terminal. Contiene tu clave: no lo compartas.',
+        ),
+        trailing: const Icon(Icons.copy, color: mustard),
+        onTap: () async {
+          await Clipboard.setData(ClipboardData(text: claudeCommand));
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('Comando copiado')));
+        },
+      ),
+    ],
+  ]);
+
   @override
   Widget build(BuildContext context) {
     // En celulares la carpeta la decide el sistema.
@@ -114,6 +154,8 @@ class Settings extends StatelessWidget {
                         ),
                       ),
                   ]),
+                  // Claude Code solo existe en computadoras.
+                  if (desktop) claudeSection(context),
                   section('Privacidad y seguridad', [
                     SwitchListTile(
                       title: const Text('Guardar historial'),
