@@ -25,7 +25,7 @@ Ajustes del Sistema > Privacidad y seguridad > "Abrir igualmente". Permite el ac
 **iPhone:** todavía no hay instalador.
 
 ## Uso
-1. Abre la app en dos equipos conectados a la misma red.
+1. Abre la app en dos equipos conectados a la misma red. Arriba aparece tu IP.
 2. Elige el otro equipo y escribe. La primera vez, el otro debe aceptarte.
 3. Si no aparece, usa "Conectar por IP". Puerto: TCP y UDP 53535.
 

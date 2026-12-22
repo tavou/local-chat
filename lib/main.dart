@@ -161,6 +161,15 @@ class _HomeState extends State<Home> {
         );
       return Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: SelectableText(
+              node.addresses.isEmpty
+                  ? 'Sin red local. Conéctate a un wifi.'
+                  : 'Mi IP: ${node.addresses.join(', ')}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
           for (final p in node.pending) _Request(node, p),
           Expanded(
             child: peers.isEmpty

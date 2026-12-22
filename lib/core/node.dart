@@ -32,6 +32,14 @@ class Node {
   RawDatagramSocket? _udp;
   Timer? _timer;
   Timer? _saveTimer;
+  final _scanner = HttpClient()
+    ..connectionTimeout = const Duration(milliseconds: 800);
+  bool _closed = false;
+  bool _scanning = false;
+  int _ticks = 0;
+
+  /// Direcciones de este equipo, para mostrarlas y saber dónde buscar.
+  List<String> addresses = [];
   final _client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
   final Map<String, _Incoming> _incoming = {};
 
@@ -106,8 +114,10 @@ class Node {
   }
 
   Future<void> close() async {
+    _closed = true;
     _timer?.cancel();
     _udp?.close();
+    _scanner.close(force: true);
     _client.close(force: true);
     await _server?.close(force: true);
     for (final i in _incoming.values) {
@@ -129,6 +139,31 @@ class Node {
   }
 
   Future<void> _discover() async {
+    await _refreshAddresses();
+    await _openUdp();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _tick());
+    announce();
+    unawaited(scan());
+  }
+
+  Future<void> _tick() async {
+    _ticks++;
+    await _refreshAddresses();
+    if (_closed) return;
+    // Un envío rechazado (sin red, cambio de wifi) cierra el socket.
+    if (_udp == null) await _openUdp();
+    announce();
+    // Saludar a los conocidos los mantiene visibles sin depender de anuncios.
+    for (final p in peers.values.toList()) {
+      if (p.host != null) unawaited(_hello(p.host!, p.port));
+    }
+    if (_ticks % 5 == 0 && !peers.values.any((p) => p.online)) {
+      unawaited(scan());
+    }
+    _changed(persist: false);
+  }
+
+  Future<void> _openUdp() async {
     try {
       final udp = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
@@ -136,26 +171,95 @@ class Node {
         reuseAddress: true,
         reusePort: !Platform.isWindows && !Platform.isAndroid,
       );
+      if (_closed) return udp.close();
       udp.broadcastEnabled = true;
       try {
         udp.joinMulticast(InternetAddress(_group));
       } catch (_) {
         // Sin multidifusión queda la difusión general.
       }
-      udp.listen((event) {
-        if (event != RawSocketEvent.read) return;
-        final dg = udp.receive();
-        if (dg != null) _onBeacon(dg);
-      });
+      void lost() {
+        udp.close();
+        if (_udp == udp) _udp = null;
+      }
+
+      udp.listen(
+        (event) {
+          if (event != RawSocketEvent.read) return;
+          final dg = udp.receive();
+          if (dg != null) _onBeacon(dg);
+        },
+        onError: (_) => lost(),
+        onDone: lost,
+      );
       _udp = udp;
     } on SocketException {
-      // Sin descubrimiento se puede conectar escribiendo la IP.
+      // Se reintenta en el siguiente ciclo.
     }
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) {
-      announce();
-      _changed(persist: false);
-    });
-    announce();
+  }
+
+  Future<void> _refreshAddresses() async {
+    try {
+      final found = await NetworkInterface.list(type: InternetAddressType.IPv4);
+      addresses = [
+        for (final i in found)
+          // Datos móviles, VPN y redes virtuales no son la red local.
+          if (!RegExp('^(rmnet|ccmni|tun|ppp|docker|br-|veth)')
+              .hasMatch(i.name))
+            for (final a in i.addresses)
+              if (_isPrivate(a.rawAddress)) a.address,
+      ];
+    } catch (_) {
+      // Se conserva la lista anterior.
+    }
+  }
+
+  static bool _isPrivate(List<int> ip) =>
+      ip[0] == 10 ||
+      (ip[0] == 192 && ip[1] == 168) ||
+      (ip[0] == 172 && ip[1] >= 16 && ip[1] < 32);
+
+  /// Direcciones a probar: el bloque /23 alrededor de la propia, empezando por
+  /// su /24. Muchas oficinas reparten .0.x y .1.x dentro de la misma red.
+  static List<String> neighbours(String own) {
+    final ip = own.split('.').map(int.parse).toList();
+    return [
+      for (final third in [ip[2], ip[2] ^ 1])
+        for (var last = 1; last < 255; last++)
+          if (third != ip[2] || last != ip[3]) '${ip[0]}.${ip[1]}.$third.$last',
+    ];
+  }
+
+  /// Busca equipos preguntando uno por uno, sin difusión.
+  Future<void> scan() async {
+    if (_scanning) return;
+    _scanning = true;
+    try {
+      final targets = {for (final a in addresses) ...neighbours(a)}.iterator;
+      Future<void> worker() async {
+        while (!_closed && targets.moveNext()) {
+          await _hello(targets.current, discoveryPort);
+        }
+      }
+
+      await Future.wait([for (var i = 0; i < 48; i++) worker()]);
+    } finally {
+      _scanning = false;
+    }
+  }
+
+  /// Se presenta a una dirección; así los dos equipos quedan registrados.
+  Future<void> _hello(String host, int peerPort) async {
+    try {
+      final req = await _scanner.post(host, peerPort, '/hi');
+      req.write(jsonEncode(_card));
+      final res = await req.close().timeout(const Duration(seconds: 2));
+      final j = jsonDecode(await utf8.decodeStream(res));
+      if (_closed || j['app'] != 'red_chat' || j['id'] == id) return;
+      _seen(j['id'], j['name'], host, j['port']);
+    } catch (_) {
+      // Lo normal: en esa dirección no hay nadie.
+    }
   }
 
   Map<String, dynamic> get _card => {
@@ -225,6 +329,9 @@ class Node {
     try {
       if (req.method == 'GET' && req.uri.path == '/who') {
         res.write(jsonEncode(_card));
+      } else if (req.method == 'POST' && req.uri.path == '/hi') {
+        res.statusCode = await _greeted(req);
+        if (res.statusCode == 200) res.write(jsonEncode(_card));
       } else if (req.method == 'POST' && req.uri.path == '/m') {
         res.statusCode = await _receive(req);
       } else {
@@ -234,6 +341,24 @@ class Node {
       res.statusCode = 400;
     }
     await res.close();
+  }
+
+  Future<int> _greeted(HttpRequest req) async {
+    final body = BytesBuilder(copy: false);
+    await for (final part in req) {
+      body.add(part);
+      if (body.length > 1024) return 413;
+    }
+    final j = jsonDecode(utf8.decode(body.takeBytes()));
+    if (j['app'] != 'red_chat' || j['id'] == id) return 400;
+    if (base64Url.decode(j['id']).length != 32) return 400;
+    _seen(
+      j['id'],
+      j['name'],
+      req.connectionInfo!.remoteAddress.address,
+      j['port'],
+    );
+    return 200;
   }
 
   Future<int> _receive(HttpRequest req) async {

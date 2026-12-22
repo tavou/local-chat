@@ -98,6 +98,13 @@ void main() {
     expect(a.peers[b.id]!.trusted, isTrue);
   });
 
+  test('la búsqueda cubre el bloque /23', () {
+    final all = Node.neighbours('192.168.0.61');
+    expect(all, containsAll(['192.168.0.1', '192.168.1.20']));
+    expect(all, isNot(contains('192.168.0.61')));
+    expect(all.length, 507);
+  });
+
   test('limpia nombres de archivo peligrosos', () {
     expect(Node.safeName('../../etc/passwd'), 'passwd');
     expect(Node.safeName(r'C:\x\..'), 'archivo');
