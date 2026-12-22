@@ -219,10 +219,10 @@ class _HomeState extends State<Home> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       selected: wide && p.id == selected,
       selectedTileColor: raised,
-      selectedColor: Colors.white,
+      selectedColor: ink,
       leading: Avatar(p),
       trailing: p.favorite
-          ? const Icon(Icons.star_rounded, color: mustard, size: 20)
+          ? const Icon(Icons.star_rounded, color: ink, size: 20)
           : null,
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w500)),
       subtitle: Text(
@@ -441,6 +441,7 @@ class _ChatState extends State<Chat> {
 
   Widget bubble(Message m) {
     const big = Radius.circular(20), small = Radius.circular(6);
+    final color = m.mine ? Colors.white : ink;
     return Align(
       alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -456,34 +457,43 @@ class _ChatState extends State<Chat> {
             bottomRight: m.mine ? small : big,
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (m.buzz)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.vibration, color: mustard),
-                  const SizedBox(width: 8),
-                  Text(
-                    m.mine ? 'Enviaste un zumbido' : '¡Zumbido!',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: color),
+          child: IconTheme.merge(
+            data: IconThemeData(color: color),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (m.buzz)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.vibration),
+                      const SizedBox(width: 8),
+                      Text(
+                        m.mine ? 'Enviaste un zumbido' : '¡Zumbido!',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  )
+                else if (m.isFile)
+                  ...file(m)
+                else
+                  SelectableText(m.text, style: TextStyle(color: color)),
+                const SizedBox(height: 2),
+                Text(
+                  '${m.viaClaude ? 'Claude · ' : ''}'
+                  '${TimeOfDay.fromDateTime(m.time).format(context)}'
+                  '${m.failed ? ' · pendiente' : ''}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: color.withValues(alpha: .7),
                   ),
-                ],
-              )
-            else if (m.isFile)
-              ...file(m)
-            else
-              SelectableText(m.text),
-            const SizedBox(height: 2),
-            Text(
-              '${m.viaClaude ? 'Claude · ' : ''}'
-              '${TimeOfDay.fromDateTime(m.time).format(context)}'
-              '${m.failed ? ' · pendiente' : ''}',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -511,8 +521,8 @@ class _ChatState extends State<Chat> {
       Text('$status · $mb MB'),
       if (m.state == FileState.transferring)
         LinearProgressIndicator(
-          color: Colors.white,
-          backgroundColor: Colors.white24,
+          color: m.mine ? Colors.white : ink,
+          backgroundColor: muted.withValues(alpha: .3),
           value: m.size == 0 ? 0 : m.transferred / m.size!,
         ),
       if (!m.mine && m.state == FileState.offered)
@@ -532,7 +542,7 @@ class _ChatState extends State<Chat> {
       if (!m.mine && m.state == FileState.done)
         TextButton(
           onPressed: () => OpenFilex.open(m.path!),
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          style: TextButton.styleFrom(foregroundColor: ink),
           child: const Text('Abrir'),
         ),
     ];
@@ -571,7 +581,7 @@ class _ChatState extends State<Chat> {
       onPressed: () => node.setFavorite(widget.peerId, !peer.favorite),
       icon: Icon(
         peer.favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-        color: peer.favorite ? mustard : null,
+        color: peer.favorite ? ink : null,
       ),
     ),
     PopupMenuButton<void>(
@@ -643,7 +653,7 @@ class _ChatState extends State<Chat> {
                 IconButton(
                   tooltip: 'Enviar zumbido',
                   onPressed: buzz,
-                  icon: const Icon(Icons.vibration, color: mustard),
+                  icon: const Icon(Icons.vibration, color: ink),
                 ),
                 const SizedBox(width: 4),
                 Expanded(

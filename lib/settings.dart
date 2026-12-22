@@ -25,10 +25,7 @@ class Settings extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
             child: Text(
               title,
-              style: const TextStyle(
-                color: mustard,
-                fontWeight: FontWeight.w600,
-              ),
+              style: const TextStyle(color: ink, fontWeight: FontWeight.w600),
             ),
           ),
           ...children,
@@ -163,7 +160,7 @@ class Settings extends StatelessWidget {
         subtitle: detail(
           'Copia el comando para la terminal. Contiene tu clave.',
         ),
-        trailing: const Icon(Icons.copy, color: mustard),
+        trailing: const Icon(Icons.copy, color: ink),
         onTap: () => copy(context, claudeCommand, 'Comando copiado'),
       ),
     ],
@@ -230,7 +227,7 @@ class Settings extends StatelessWidget {
                                   onPressed: () => node.setBuzzSound(null),
                                   child: const Text('Restaurar'),
                                 )
-                              : const Icon(Icons.music_note, color: mustard),
+                              : const Icon(Icons.music_note, color: ink),
                         );
                       },
                     ),
@@ -254,7 +251,7 @@ class Settings extends StatelessWidget {
                         trailing: IconButton(
                           tooltip: 'Quitar de favoritos',
                           onPressed: () => node.setFavorite(p.id, false),
-                          icon: const Icon(Icons.star_rounded, color: mustard),
+                          icon: const Icon(Icons.star_rounded, color: ink),
                         ),
                       ),
                   ]),
@@ -274,7 +271,7 @@ class Settings extends StatelessWidget {
                     ListTile(
                       title: const Text('Cifrado de extremo a extremo'),
                       subtitle: detail('Siempre activo.'),
-                      trailing: const Icon(Icons.lock_outline, color: mustard),
+                      trailing: const Icon(Icons.lock_outline, color: ink),
                     ),
                     for (final p in blocked)
                       ListTile(

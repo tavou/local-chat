@@ -22,12 +22,28 @@ Future<void> editProfile(BuildContext context, Node node) async {
                   shape: BoxShape.circle,
                   border: Border.all(
                     width: 2,
-                    color: selected ? Colors.white : Colors.transparent,
+                    color: selected ? ink : Colors.transparent,
                   ),
                 ),
                 child: child,
               ),
             );
+        // Siempre 8 por fila, aunque la pantalla sea angosta.
+        Widget grid(List<Widget> items) => Column(
+          children: [
+            for (var start = 0; start < items.length; start += 8)
+              Row(
+                children: [
+                  for (var i = start; i < start + 8; i++)
+                    Expanded(
+                      child: i < items.length
+                          ? FittedBox(fit: BoxFit.scaleDown, child: items[i])
+                          : const SizedBox(),
+                    ),
+                ],
+              ),
+          ],
+        );
         Peer preview(int c, int i) =>
             Peer(id: '', name: name.text, color: c, icon: i);
         return AlertDialog(
@@ -46,27 +62,23 @@ Future<void> editProfile(BuildContext context, Node node) async {
                     decoration: const InputDecoration(labelText: 'Tu nombre'),
                     onChanged: (_) => update(() {}),
                   ),
-                  Wrap(
-                    children: [
-                      for (var i = 0; i < avatarColors.length; i++)
-                        option(
-                          i == color,
-                          Avatar(preview(i, icon), size: 34),
-                          () => color = i,
-                        ),
-                    ],
-                  ),
+                  grid([
+                    for (var i = 0; i < avatarColors.length; i++)
+                      option(
+                        i == color,
+                        Avatar(preview(i, icon), size: 30),
+                        () => color = i,
+                      ),
+                  ]),
                   const Divider(),
-                  Wrap(
-                    children: [
-                      for (var i = 0; i < avatarIcons.length; i++)
-                        option(
-                          i == icon,
-                          Avatar(preview(color, i), size: 34),
-                          () => icon = i,
-                        ),
-                    ],
-                  ),
+                  grid([
+                    for (var i = 0; i < avatarIcons.length; i++)
+                      option(
+                        i == icon,
+                        Avatar(preview(color, i), size: 30),
+                        () => icon = i,
+                      ),
+                  ]),
                 ],
               ),
             ),

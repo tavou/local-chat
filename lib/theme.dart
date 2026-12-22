@@ -2,50 +2,53 @@ import 'package:flutter/material.dart';
 
 import 'core/node.dart';
 
-const accent = Color(0xFFFF7A00); // naranja
-const mustard = Color(0xFFE1A91A); // amarillo mostaza
-const mine = Color(0xFFB45309); // burbuja propia
-const surface = Color(0xFF121214);
-const raised = Color(0xFF1C1C20);
-const muted = Color(0xFF9A9AA5);
+// Interfaz en blanco y negro.
+const ink = Color(0xFF111111);
+const accent = ink;
+const mine = ink; // burbuja propia
+const surface = Color(0xFFF4F4F5);
+const raised = Color(0xFFE9E9EC);
+const muted = Color(0xFF5F5F68);
 
 ThemeData buildTheme() {
   final colors =
       ColorScheme.fromSeed(
-        seedColor: accent,
-        brightness: Brightness.dark,
+        seedColor: ink,
+        brightness: Brightness.light,
+        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
       ).copyWith(
-        primary: accent,
-        onPrimary: Colors.black,
-        secondary: mustard,
-        surface: Colors.black,
+        primary: ink,
+        onPrimary: Colors.white,
+        secondary: ink,
+        surface: Colors.white,
+        onSurface: ink,
         surfaceContainerHighest: raised,
         onSurfaceVariant: muted,
       );
   return ThemeData(
     colorScheme: colors,
     fontFamily: 'Poppins',
-    scaffoldBackgroundColor: Colors.black,
+    scaffoldBackgroundColor: Colors.white,
     appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.black,
+      backgroundColor: Colors.white,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
         fontFamily: 'Poppins',
         fontSize: 18,
         fontWeight: FontWeight.w600,
-        color: Colors.white,
+        color: ink,
       ),
     ),
     dividerTheme: const DividerThemeData(color: raised, space: 1),
-    dialogTheme: const DialogThemeData(backgroundColor: surface),
+    dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
     snackBarTheme: const SnackBarThemeData(
-      backgroundColor: raised,
+      backgroundColor: ink,
       contentTextStyle: TextStyle(fontFamily: 'Poppins', color: Colors.white),
       behavior: SnackBarBehavior.floating,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: raised,
+      fillColor: surface,
       hintStyle: const TextStyle(color: muted),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       border: OutlineInputBorder(
@@ -72,14 +75,14 @@ class Live extends StatelessWidget {
 /// Inicial del equipo, con un punto verde cuando está conectado.
 /// Opciones de perfil. El orden no debe cambiar: viaja como número.
 const avatarColors = [
-  [accent, mustard],
-  [Color(0xFF6D28D9), Color(0xFF9D5CF6)], // morado
-  [Color(0xFFB08AE8), Color(0xFFDCC6FA)], // lila
-  [Color(0xFF1D4ED8), Color(0xFF4F86F7)], // azul
-  [Color(0xFF38BDF8), Color(0xFFA5E4FF)], // celeste
-  [Color(0xFF15803D), Color(0xFF34A862)], // verde oscuro
-  [Color(0xFF4ADE80), Color(0xFFBBF7A0)], // verde claro
-  [Color(0xFF26262B), Color(0xFF6B6B75)], // negro y gris
+  [Color(0xFFFF7A00), Color(0xFFE1A91A)], // naranja y mostaza
+  [Color(0xFF6D28D9), Color(0xFFC4A1F5)], // morado y lila
+  [Color(0xFF1D4ED8), Color(0xFF5CD0FA)], // azul y celeste
+  [Color(0xFF166534), Color(0xFF5EE08A)], // verde y verde claro
+  [Color(0xFF17171A), Color(0xFF8A8A94)], // negro y gris
+  [Color(0xFF7E22CE), Color(0xFFF0439C)], // morado y fucsia
+  [Color(0xFFC81E1E), Color(0xFFFF8A1F)], // rojo y naranja
+  [Color(0xFFFFFFFF), Color(0xFF111111)], // blanco y negro
 ];
 
 /// Sobre los colores oscuros el dibujo va en blanco.
@@ -100,6 +103,10 @@ const avatarIcons = <IconData?>[
   Icons.coffee,
   Icons.computer,
   Icons.psychology,
+  Icons.sports_esports,
+  Icons.camera_alt,
+  Icons.palette,
+  Icons.local_fire_department,
 ];
 
 class Avatar extends StatelessWidget {
@@ -119,6 +126,7 @@ class Avatar extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
+            border: Border.all(color: raised),
             gradient: LinearGradient(
               colors: colors,
               begin: Alignment.topLeft,
@@ -150,7 +158,7 @@ class Avatar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: const Color(0xFF34D399),
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.black, width: 2),
+                border: Border.all(color: Colors.white, width: 2),
               ),
             ),
           ),

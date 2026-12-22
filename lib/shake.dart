@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/node.dart';
 import 'sound.dart';
@@ -40,20 +41,24 @@ class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Colors.black,
-    child: AnimatedBuilder(
-      animation: controller,
-      child: widget.child,
-      builder: (_, child) {
-        // La sacudida se va apagando.
-        final force = 18 * (1 - controller.value);
-        final t = controller.value * pi * 2;
-        return Transform.translate(
-          offset: Offset(sin(t * 11) * force, cos(t * 13) * force * .6),
-          child: child,
-        );
-      },
+  // Iconos oscuros en la barra del teléfono, que ahora es clara.
+  Widget build(BuildContext context) => AnnotatedRegion(
+    value: SystemUiOverlayStyle.dark,
+    child: ColoredBox(
+      color: Colors.white,
+      child: AnimatedBuilder(
+        animation: controller,
+        child: widget.child,
+        builder: (_, child) {
+          // La sacudida se va apagando.
+          final force = 18 * (1 - controller.value);
+          final t = controller.value * pi * 2;
+          return Transform.translate(
+            offset: Offset(sin(t * 11) * force, cos(t * 13) * force * .6),
+            child: child,
+          );
+        },
+      ),
     ),
   );
 }
