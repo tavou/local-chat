@@ -364,11 +364,25 @@ class _ChatState extends State<Chat> {
     report(await node.sendText(widget.peerId, text));
   }
 
+  void warn(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> attach() async {
-    final files = await FilePicker.pickFiles();
-    // De uno en uno para no saturar la red.
-    for (final f in files) {
-      if (f.path != null) report(await node.sendFile(widget.peerId, f.path!));
+    try {
+      final files = await FilePicker.pickFiles();
+      // De uno en uno para no saturar la red.
+      for (final f in files) {
+        final path = f.path;
+        if (path == null) {
+          warn('No se pudo leer ${f.name}. Cópialo al equipo e inténtalo.');
+          continue;
+        }
+        report(await node.sendFile(widget.peerId, path));
+      }
+    } catch (e) {
+      warn('No se pudo enviar el archivo: $e');
     }
   }
 
