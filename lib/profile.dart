@@ -102,6 +102,7 @@ Future<void> editProfile(BuildContext context, Node node) async {
   node
     ..color = color
     ..icon = icon;
+  lightMode.value = color == monochromeColor;
   await node.save();
   node.announce();
 }

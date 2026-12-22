@@ -25,7 +25,7 @@ class Settings extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
             child: Text(
               title,
-              style: const TextStyle(color: ink, fontWeight: FontWeight.w600),
+              style: TextStyle(color: ink, fontWeight: FontWeight.w600),
             ),
           ),
           ...children,
@@ -35,7 +35,7 @@ class Settings extends StatelessWidget {
   );
 
   Widget detail(String text) =>
-      Text(text, style: const TextStyle(fontSize: 12, color: muted));
+      Text(text, style: TextStyle(fontSize: 12, color: muted));
 
   Future<void> chooseFolder() async {
     final path = await FilePicker.getDirectoryPath();
@@ -160,7 +160,7 @@ class Settings extends StatelessWidget {
         subtitle: detail(
           'Copia el comando para la terminal. Contiene tu clave.',
         ),
-        trailing: const Icon(Icons.copy, color: ink),
+        trailing: Icon(Icons.copy, color: mustard),
         onTap: () => copy(context, claudeCommand, 'Comando copiado'),
       ),
     ],
@@ -227,7 +227,7 @@ class Settings extends StatelessWidget {
                                   onPressed: () => node.setBuzzSound(null),
                                   child: const Text('Restaurar'),
                                 )
-                              : const Icon(Icons.music_note, color: ink),
+                              : Icon(Icons.music_note, color: mustard),
                         );
                       },
                     ),
@@ -251,7 +251,7 @@ class Settings extends StatelessWidget {
                         trailing: IconButton(
                           tooltip: 'Quitar de favoritos',
                           onPressed: () => node.setFavorite(p.id, false),
-                          icon: const Icon(Icons.star_rounded, color: ink),
+                          icon: Icon(Icons.star_rounded, color: mustard),
                         ),
                       ),
                   ]),
@@ -271,7 +271,7 @@ class Settings extends StatelessWidget {
                     ListTile(
                       title: const Text('Cifrado de extremo a extremo'),
                       subtitle: detail('Siempre activo.'),
-                      trailing: const Icon(Icons.lock_outline, color: ink),
+                      trailing: Icon(Icons.lock_outline, color: mustard),
                     ),
                     for (final p in blocked)
                       ListTile(

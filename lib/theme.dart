@@ -2,25 +2,34 @@ import 'package:flutter/material.dart';
 
 import 'core/node.dart';
 
-// Interfaz en blanco y negro.
-const ink = Color(0xFF111111);
-const accent = ink;
-const mine = ink; // burbuja propia
-const surface = Color(0xFFF4F4F5);
-const raised = Color(0xFFE9E9EC);
-const muted = Color(0xFF5F5F68);
+/// Con el color de perfil blanco y negro, toda la app pasa a ese estilo;
+/// con cualquier otro es negra con naranja y mostaza.
+final lightMode = ValueNotifier(false);
+const monochromeColor = 7; // posición en [avatarColors]
+
+Color _pick(int light, int dark) => Color(lightMode.value ? light : dark);
+Color get ink => _pick(0xFF111111, 0xFFFFFFFF);
+Color get paper => _pick(0xFFFFFFFF, 0xFF000000);
+Color get accent => _pick(0xFF111111, 0xFFFF7A00);
+Color get mustard => _pick(0xFF111111, 0xFFE1A91A);
+Color get mine => _pick(0xFF111111, 0xFFB45309); // burbuja propia
+Color get surface => _pick(0xFFF4F4F5, 0xFF121214);
+Color get raised => _pick(0xFFE9E9EC, 0xFF1C1C20);
+Color get muted => _pick(0xFF5F5F68, 0xFF9A9AA5);
 
 ThemeData buildTheme() {
   final colors =
       ColorScheme.fromSeed(
-        seedColor: ink,
-        brightness: Brightness.light,
-        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        seedColor: accent,
+        brightness: lightMode.value ? Brightness.light : Brightness.dark,
+        dynamicSchemeVariant: lightMode.value
+            ? DynamicSchemeVariant.monochrome
+            : DynamicSchemeVariant.tonalSpot,
       ).copyWith(
-        primary: ink,
-        onPrimary: Colors.white,
-        secondary: ink,
-        surface: Colors.white,
+        primary: accent,
+        onPrimary: paper,
+        secondary: mustard,
+        surface: paper,
         onSurface: ink,
         surfaceContainerHighest: raised,
         onSurfaceVariant: muted,
@@ -28,9 +37,9 @@ ThemeData buildTheme() {
   return ThemeData(
     colorScheme: colors,
     fontFamily: 'Poppins',
-    scaffoldBackgroundColor: Colors.white,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.white,
+    scaffoldBackgroundColor: paper,
+    appBarTheme: AppBarTheme(
+      backgroundColor: paper,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
         fontFamily: 'Poppins',
@@ -39,17 +48,22 @@ ThemeData buildTheme() {
         color: ink,
       ),
     ),
-    dividerTheme: const DividerThemeData(color: raised, space: 1),
-    dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
-    snackBarTheme: const SnackBarThemeData(
-      backgroundColor: ink,
-      contentTextStyle: TextStyle(fontFamily: 'Poppins', color: Colors.white),
+    dividerTheme: DividerThemeData(color: raised, space: 1),
+    dialogTheme: DialogThemeData(
+      backgroundColor: lightMode.value ? paper : surface,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: lightMode.value ? ink : raised,
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Poppins',
+        color: Colors.white,
+      ),
       behavior: SnackBarBehavior.floating,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surface,
-      hintStyle: const TextStyle(color: muted),
+      fillColor: lightMode.value ? surface : raised,
+      hintStyle: TextStyle(color: muted),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(26),
@@ -158,7 +172,7 @@ class Avatar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: const Color(0xFF34D399),
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
+                border: Border.all(color: paper, width: 2),
               ),
             ),
           ),
@@ -199,7 +213,7 @@ class Empty extends StatelessWidget {
           Text(
             detail,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: muted),
+            style: TextStyle(fontSize: 13, color: muted),
           ),
         ],
       ),

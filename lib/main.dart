@@ -31,6 +31,7 @@ Future<void> main() async {
         ? 'Mi celular'
         : Platform.localHostname,
   );
+  lightMode.value = node.color == monochromeColor;
   await startNotifications(node);
   runApp(LocalChatApp(node));
 }
@@ -57,12 +58,15 @@ class LocalChatApp extends StatelessWidget {
   final Node node;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Local Chat',
-    debugShowCheckedModeBanner: false,
-    theme: buildTheme(),
-    home: Home(node),
-    builder: (_, child) => Shake(node, child!),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: lightMode,
+    builder: (context, _, _) => MaterialApp(
+      title: 'Local Chat',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: Home(node),
+      builder: (_, child) => Shake(node, child!),
+    ),
   );
 }
 
@@ -199,7 +203,7 @@ class _HomeState extends State<Home> {
                 node.addresses.isEmpty
                     ? 'Sin red local. Conéctate a un wifi.'
                     : 'Mi IP: ${node.addresses.join(', ')}',
-                style: const TextStyle(fontSize: 12, color: muted),
+                style: TextStyle(fontSize: 12, color: muted),
               ),
             ],
           ),
@@ -222,12 +226,12 @@ class _HomeState extends State<Home> {
       selectedColor: ink,
       leading: Avatar(p),
       trailing: p.favorite
-          ? const Icon(Icons.star_rounded, color: ink, size: 20)
+          ? Icon(Icons.star_rounded, color: mustard, size: 20)
           : null,
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w500)),
       subtitle: Text(
         p.online ? p.host ?? '' : 'Sin conexión reciente',
-        style: const TextStyle(fontSize: 12, color: muted),
+        style: TextStyle(fontSize: 12, color: muted),
       ),
       onTap: () => open(p, wide),
     ),
@@ -235,7 +239,7 @@ class _HomeState extends State<Home> {
 
   Widget list(bool wide) => Scaffold(
     appBar: AppBar(
-      title: const Text.rich(
+      title: Text.rich(
         TextSpan(
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           children: [
@@ -331,7 +335,7 @@ class _Request extends StatelessWidget {
     color: surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: accent),
+      side: BorderSide(color: accent),
     ),
     child: Padding(
       padding: const EdgeInsets.all(12),
@@ -562,7 +566,7 @@ class _ChatState extends State<Chat> {
               builder: (_, s) => Text(
                 '${peer.online ? 'En línea' : 'Desconectado'}'
                 ' · Código ${s.data ?? ''}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   color: muted,
                   fontWeight: FontWeight.w400,
@@ -581,7 +585,7 @@ class _ChatState extends State<Chat> {
       onPressed: () => node.setFavorite(widget.peerId, !peer.favorite),
       icon: Icon(
         peer.favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-        color: peer.favorite ? ink : null,
+        color: peer.favorite ? mustard : null,
       ),
     ),
     PopupMenuButton<void>(
@@ -653,7 +657,7 @@ class _ChatState extends State<Chat> {
                 IconButton(
                   tooltip: 'Enviar zumbido',
                   onPressed: buzz,
-                  icon: const Icon(Icons.vibration, color: ink),
+                  icon: Icon(Icons.vibration, color: mustard),
                 ),
                 const SizedBox(width: 4),
                 Expanded(

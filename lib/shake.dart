@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'core/node.dart';
 import 'sound.dart';
+import 'theme.dart';
 
 /// Sacude la pantalla cuando llega un zumbido.
 class Shake extends StatefulWidget {
@@ -43,9 +44,11 @@ class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
   @override
   // Iconos oscuros en la barra del teléfono, que ahora es clara.
   Widget build(BuildContext context) => AnnotatedRegion(
-    value: SystemUiOverlayStyle.dark,
+    value: lightMode.value
+        ? SystemUiOverlayStyle.dark
+        : SystemUiOverlayStyle.light,
     child: ColoredBox(
-      color: Colors.white,
+      color: paper,
       child: AnimatedBuilder(
         animation: controller,
         child: widget.child,
